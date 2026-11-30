@@ -1451,4 +1451,5 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 .assistant-form { flex: none; display: flex; gap: 8px; margin: 8px 12px 12px; padding: 6px 6px 6px 14px; border: 1px solid #e5e7eb; border-radius: 14px; background: white; }
 .assistant-form input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; } .assistant-form button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--accent, #ea580c); color: white; cursor: pointer; } .assistant-form button:disabled { opacity: .5; }
 .assistant-bottom { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-top: 1px solid #ecedef; background: white; color: #6b7280; font-size: 12px; } .assistant-bottom button { border: 0; background: none; color: inherit; cursor: pointer; }
+.assistant-bottom select { flex: 1; min-width: 0; margin: 0 8px; color: inherit; font: inherit; }
 @media (max-width: 480px) { .assistant-panel { right: 12px; bottom: 88px; width: calc(100% - 24px); height: min(640px, calc(100dvh - 108px)); } .assistant-toggle { right: 16px; bottom: 16px; } }

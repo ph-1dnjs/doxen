@@ -1,6 +1,6 @@
 export function initAssistant(site) {
   if (site.assistant?.provider === "workers-ai-free")
-    document.querySelector("#assistant-privacy").textContent = "검색한 문서 일부와 질문을 Cloudflare Workers AI로 전송합니다. 검색 모델과 문서 임베딩은 이 브라우저에 저장됩니다.";
+    document.querySelector("#assistant-privacy").textContent = "검색한 문서 일부와 질문을 Cloudflare Workers AI로 전송합니다. 대화는 이 브라우저에 저장됩니다.";
   const panel = document.querySelector("#assistant-panel");
   const toggle = document.querySelector("#assistant-toggle");
   const messages = document.querySelector("#assistant-messages");
@@ -8,14 +8,37 @@ export function initAssistant(site) {
   const form = document.querySelector("#assistant-form");
   const input = document.querySelector("#assistant-input");
   const submit = form.querySelector("button");
+  const historySelect = document.querySelector("#assistant-history");
   const historyKey = `doxen-assistant:${location.pathname}`;
-  let history = [];
+  const validHistory = (items) => Array.isArray(items) ? items.filter((item) => item && ["user", "bot"].includes(item.kind) && typeof item.text === "string").slice(-40) : [];
+  let conversations = [], currentId = crypto.randomUUID(), history = [];
   try {
-    const saved = JSON.parse(sessionStorage.getItem(historyKey) || "[]");
-    if (Array.isArray(saved)) history = saved.filter((item) => item && ["user", "bot"].includes(item.kind) && typeof item.text === "string").slice(-40);
+    const saved = JSON.parse(localStorage.getItem(historyKey) || "null");
+    if (Array.isArray(saved?.conversations)) {
+      conversations = saved.conversations.filter((chat) => chat && typeof chat.id === "string" && Array.isArray(chat.messages)).slice(-20).map((chat) => ({ id: chat.id, messages: validHistory(chat.messages) }));
+      currentId = typeof saved.currentId === "string" ? saved.currentId : currentId;
+      history = conversations.find((chat) => chat.id === currentId)?.messages || [];
+    } else {
+      history = validHistory(JSON.parse(sessionStorage.getItem(historyKey) || "[]"));
+      if (history.length) { conversations.push({ id: currentId, messages: history }); localStorage.setItem(historyKey, JSON.stringify({ currentId, conversations })); sessionStorage.removeItem(historyKey); }
+    }
   } catch { /* Storage may be disabled or contain invalid data. */ }
+  const updateHistorySelect = () => {
+    historySelect.replaceChildren(new Option("현재 대화", ""));
+    for (const chat of [...conversations].reverse()) {
+      const title = chat.messages.find((item) => item.kind === "user")?.text || "대화";
+      historySelect.add(new Option(title.slice(0, 50), chat.id));
+    }
+    historySelect.value = conversations.some((chat) => chat.id === currentId) ? currentId : "";
+  };
   const saveHistory = () => {
-    try { sessionStorage.setItem(historyKey, JSON.stringify(history.slice(-40))); }
+    if (history.length) {
+      conversations = conversations.filter((chat) => chat.id !== currentId);
+      conversations.push({ id: currentId, messages: history.slice(-40) });
+      conversations = conversations.slice(-20);
+    }
+    updateHistorySelect();
+    try { localStorage.setItem(historyKey, JSON.stringify({ currentId, conversations })); }
     catch { status.textContent = "브라우저 저장 공간을 사용할 수 없어 새로고침 후 대화가 사라질 수 있습니다."; }
   };
   let worker;
@@ -36,7 +59,7 @@ export function initAssistant(site) {
   document.querySelector("#assistant-close").onclick = () => open(false);
   document.querySelector("#assistant-reset").onclick = () => {
     worker?.terminate(); worker = undefined;
-    history = []; try { sessionStorage.removeItem(historyKey); } catch { /* Storage may be disabled. */ }
+    history = []; currentId = crypto.randomUUID(); saveHistory();
     messages.replaceChildren(); status.textContent = ""; input.disabled = false; submit.disabled = false; input.focus();
   };
   const message = (text, kind, sources = []) => {
@@ -59,6 +82,16 @@ export function initAssistant(site) {
     return element;
   };
   for (const item of history) message(item.text, item.kind, item.sources);
+  updateHistorySelect();
+  historySelect.onchange = () => {
+    const chat = conversations.find((item) => item.id === historySelect.value);
+    if (!chat) return;
+    worker?.terminate(); worker = undefined;
+    currentId = chat.id; history = [...chat.messages];
+    messages.replaceChildren();
+    for (const item of history) message(item.text, item.kind, item.sources);
+    status.textContent = ""; input.disabled = false; submit.disabled = false; saveHistory();
+  };
   const addMessage = (text, kind, sources = []) => {
     message(text, kind, sources);
     history.push({ text, kind, ...(sources.length ? { sources: sources.map((source) => ({

@@ -47,8 +47,31 @@ test("document assistant falls back to local search when models cannot load", as
   await page.reload();
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
   await expect(page.locator(".assistant-message")).toHaveCount(0);
+  const otherTab = await page.context().newPage();
+  await otherTab.goto("./");
+  await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await otherTab.getByLabel("이전 대화").selectOption({ label: "Doxen" });
+  await expect(otherTab.locator(".assistant-message.user")).toHaveCount(2);
+  await expect(otherTab.locator(".assistant-message.bot").first()).toHaveText(answer);
+  await otherTab.reload();
+  await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await expect(otherTab.locator(".assistant-message.user").first()).toHaveText("Doxen");
+  await otherTab.close();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.locator("#assistant-panel")).toBeHidden();
+});
+
+test("document assistant preserves history from the previous tab storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem(`doxen-assistant:${location.pathname}`, JSON.stringify([{ kind: "user", text: "기존 질문" }, { kind: "bot", text: "기존 답변" }]));
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await expect(page.locator(".assistant-message.user")).toHaveText("기존 질문");
+  await expect(page.locator(".assistant-message.bot")).toHaveText("기존 답변");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(`doxen-assistant:${location.pathname}`)));
+  expect(saved.conversations[0].messages).toHaveLength(2);
+  expect(await page.evaluate(() => sessionStorage.getItem(`doxen-assistant:${location.pathname}`))).toBeNull();
 });
 
 test("folder spreadsheet opens and switches sheets", async ({ page }) => {

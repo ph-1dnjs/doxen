@@ -252,7 +252,7 @@ npx doxen deploy
 
 첫 명령으로 비공개 사이트를 배포하고, 두 번째 명령에서 Workers Free 유지 조건을 확인한 뒤 마지막 명령으로 설정을 반영합니다. Cloudflare Pages에 Workers AI 바인딩 `AI`가 연결되어야 합니다. 자동 바인딩이 적용되지 않으면 Cloudflare 대시보드의 Workers & Pages → 프로젝트 → Settings → 환경 → Bindings에서 Workers AI를 추가하고 이름을 `AI`로 지정한 뒤 다시 배포하세요. 운영·미리보기 환경은 각각 설정이 필요할 수 있습니다. [Cloudflare 바인딩 안내](https://developers.cloudflare.com/pages/functions/bindings/#workers-ai)
 
-Workers AI 사용 시 문서 검색 인덱스는 빌드할 때 생성하여 사이트와 함께 배포합니다. 첫 빌드에는 임베딩 모델 다운로드와 전체 문서 인덱싱 시간이 필요하며, 이후에는 이전 빌드의 변경되지 않은 문서를 재사용합니다. 방문자는 공유 인덱스를 사용하고 질문 검색용 모델은 브라우저에서 실행합니다.
+Workers AI 사용 시 문서 검색 인덱스는 빌드할 때 생성하여 사이트와 함께 배포합니다. 첫 빌드에는 임베딩 모델 다운로드와 전체 문서 인덱싱 시간이 필요하며, 이후에는 이전 빌드의 변경되지 않은 문서를 재사용합니다. 방문자는 공유 인덱스를 사용하고 질문 검색용 모델은 브라우저에서 실행합니다. 대화 이력은 서버에 저장하지 않고 브라우저에 최근 20개 대화, 대화당 최근 40개 메시지를 저장합니다.
 
 무료 한도 도달 시 문서 발췌는 보여주되 AI 요청은 Cloudflare에서 거부하고 다음 초기화까지 답변을 생성하지 않습니다. 용량 부족과 일시 장애는 별도로 안내합니다. 로컬 `doxen dev`는 기기 내 모델을 사용하고, Workers AI를 호출하지 않습니다. 기능을 끄려면 `.doxen-deploy.json`의 `workersAiFree`를 `false`로 변경하고 다시 배포하세요. 수동 `deploy` 설정을 사용하는 경우 `deploy.workersAiFree: true`를 지정하고 동일한 플랜 조건을 지켜야 합니다.
 
