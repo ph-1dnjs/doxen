@@ -25,7 +25,9 @@ test("document assistant falls back to local search when models cannot load", as
   });
   await page.route("https://huggingface.co/**", (route) => route.abort());
   await page.goto("./");
+  await expect(page.locator("#assistant-toggle")).toHaveCSS("background-color", "rgb(234, 179, 8)");
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await expect(page.locator(".assistant-head")).toHaveCSS("background-color", "rgb(234, 179, 8)");
   await page.getByRole("textbox", { name: "문서에 질문하기" }).fill("Doxen");
   await page.getByRole("button", { name: "보내기" }).click();
   await expect(page.locator("#assistant-status")).toContainText("키워드 검색", { timeout: 30000 });
