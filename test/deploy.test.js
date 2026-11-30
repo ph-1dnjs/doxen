@@ -231,7 +231,7 @@ test("deploy builds before invoking local Wrangler and propagates upload failure
   const invocation = JSON.parse(await readFile(path.join(root, "invocation.json")));
   assert.deepEqual(invocation.args, ["pages", "deploy", path.join(config.root, ".docs-dist"), "--project-name", "team-docs", "--branch", "release"]);
   assert.equal(invocation.config.ai, undefined);
-  await deploy({ ...config, deploy: { ...settings, workersAiFree: true } });
+  await deploy({ ...config, deploy: { ...settings, workersAiFree: true } }, { createEmbedder: async () => async () => Array(384).fill(0.5) });
   const enabled = JSON.parse(await readFile(path.join(root, "invocation.json")));
   assert.deepEqual(enabled.config.ai, { binding: "AI" });
   const site = JSON.parse(await readFile(path.join(config.root, ".docs-dist", "site.json")));
@@ -240,6 +240,10 @@ test("deploy builds before invoking local Wrangler and propagates upload failure
   const chunks = await identifyChunks(chunksForSite(site));
   const published = path.join(config.root, ".docs-dist", "__doxen-chunks");
   assert.equal(JSON.parse(await readFile(path.join(published, "version.json"))).version, await indexVersion(chunks));
+  const vectorManifest = JSON.parse(await readFile(path.join(published, "vectors.json")));
+  assert.equal(vectorManifest.version, await indexVersion(chunks));
+  assert.deepEqual(vectorManifest.ids, chunks.map((chunk) => chunk.id));
+  assert.equal((await readFile(path.join(published, "vectors.bin"))).length, chunks.length * 384 * 4);
   for (const chunk of chunks) assert.deepEqual(JSON.parse(await readFile(path.join(published, `${chunk.id}.json`))), chunk);
   await assert.rejects(readFile(path.join(invocation.cwd, "wrangler.json")), { code: "ENOENT" });
   await writeFile(path.join(wrangler, "bin", "wrangler.js"), "process.exit(9);");

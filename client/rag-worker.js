@@ -58,8 +58,23 @@ async function pruneVectors(keys) {
 const status = (message) => postMessage({ type: "status", message });
 
 async function embed(text) {
+  if (!embedder) embedder = await pipeline("feature-extraction", "Xenova/multilingual-e5-small", { dtype: "q8" });
   const result = await embedder(text, { pooling: "mean", normalize: true });
   return Array.from(result.data);
+}
+
+async function publishedVectors(chunks, version) {
+  const url = (name) => new URL(`./__doxen-chunks/${name}`, self.location.href);
+  const [manifestResponse, vectorResponse] = await Promise.all([fetch(url("vectors.json")), fetch(url("vectors.bin"))]);
+  if (!manifestResponse.ok || !vectorResponse.ok) throw new Error("index unavailable");
+  const manifest = await manifestResponse.json(), buffer = await vectorResponse.arrayBuffer();
+  if (manifest.version !== version || manifest.model !== "Xenova/multilingual-e5-small:q8" || !Array.isArray(manifest.ids) ||
+      manifest.ids.length !== chunks.length || manifest.ids.some((id, i) => id !== chunks[i].id) || buffer.byteLength !== chunks.length * 384 * 4)
+    throw new Error("index mismatch");
+  const view = new DataView(buffer);
+  const vectors = chunks.map((_, i) => Array.from({ length: 384 }, (_, j) => view.getFloat32((i * 384 + j) * 4, true)));
+  if (vectors.some((vector) => vector.some((value) => !Number.isFinite(value)))) throw new Error("invalid index");
+  return vectors;
 }
 
 // Everything one question needs, replaced as a whole: a question always runs
@@ -71,10 +86,18 @@ async function buildSnapshot(site) {
   if (remote) { chunks = await identifyChunks(chunks); version = await indexVersion(chunks); }
   const next = { site, remote, chunks, version, searchIndex: prepareSearch(chunks), vectors: undefined };
   if (!chunks.length) { status("인덱스 준비 완료: 검색할 문서가 없습니다."); return next; }
+  if (remote) {
+    try {
+      status("공유 문서 인덱스를 불러오고 있습니다.");
+      next.vectors = await publishedVectors(chunks, version);
+      status(`인덱스 준비 완료: ${chunks.length}개 (공유 인덱스).`);
+      log("index", { version, chunks: chunks.length, shared: true });
+      return next;
+    } catch (error) { log("shared_index_unavailable", { error: String(error?.message || error) }); }
+  }
   let embedded = 0;
   try {
     status(`인덱스 준비 중: 0/${chunks.length}개 (0%). 준비가 끝나면 질문을 처리합니다.`);
-    if (!embedder) embedder = await pipeline("feature-extraction", "Xenova/multilingual-e5-small", { dtype: "q8" });
     next.vectors = await prepareVectorIndex(chunks, {
       keyFor: vectorKey,
       read: async (key) => vectorCache.get(key) || await cachedVector(key),

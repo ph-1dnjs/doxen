@@ -16,6 +16,7 @@ import { collectSite } from "./content.js";
 import { inside } from "./config.js";
 import { build as bundle } from "esbuild";
 import { chunksForSite, identifyChunks, indexVersion } from "../client/rag.js";
+import { buildVectorIndex, createVectorEmbedder } from "./vector-index.js";
 
 const client = fileURLToPath(new URL("../client/", import.meta.url));
 const marker = ".doxen-output";
@@ -45,7 +46,7 @@ function getPresentationAssets() {
   });
 }
 
-export async function siteFiles(config, dev = false) {
+export async function siteFiles(config, dev = false, options = {}) {
   const { data, assets } = await collectSite(config);
   if (!dev && config.deploy?.workersAiFree === true) data.assistant = { provider: "workers-ai-free" };
   const files = new Map();
@@ -104,11 +105,14 @@ export async function siteFiles(config, dev = false) {
     for (const chunk of chunks) files.set(`/__doxen-chunks/${chunk.id}.json`, Buffer.from(JSON.stringify(chunk)));
     const version = await indexVersion(chunks);
     files.set("/__doxen-chunks/version.json", Buffer.from(JSON.stringify({ version, chunks: chunks.length })));
+    const vectors = await buildVectorIndex(chunks, version, config.root, options.createEmbedder || createVectorEmbedder);
+    files.set("/__doxen-chunks/vectors.json", Buffer.from(JSON.stringify(vectors.manifest)));
+    files.set("/__doxen-chunks/vectors.bin", vectors.bytes);
   }
   return files;
 }
 
-export async function build(config) {
+export async function build(config, options = {}) {
   if (config.deploymentState && !config.deploymentState.ready)
     throw new Error("비공개 배포 설정이 아직 완료되지 않았습니다. npx doxen deploy를 다시 실행하세요.");
   const out = path.join(config.root, ".docs-dist");
@@ -130,7 +134,7 @@ export async function build(config) {
     throw new Error(
       "기존 .docs-dist가 Doxen 빌드 폴더가 아니므로 덮어쓰지 않습니다.",
     );
-  const files = await siteFiles(config);
+  const files = await siteFiles(config, false, options);
   if (config.deploy !== undefined) {
     const { protectedFiles } = await import("./deploy.js");
     for (const [name, buffer] of await protectedFiles(config.deploy)) files.set(name, buffer);

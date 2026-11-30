@@ -93,7 +93,7 @@ export async function deploy(config, options) {
   const settings = validateDeployment(config.deploy);
   const wrangler = resolveWrangler(config.root);
   const project = await checkProject(settings, prepared.env);
-  const out = await build(config);
+  const out = await build(config, options);
   // Isolate Wrangler from unrelated project config, functions and redirects.
   const temporary = await mkdtemp(path.join(tmpdir(), "doxen-deploy-"));
   try {
