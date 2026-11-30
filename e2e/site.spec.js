@@ -279,7 +279,7 @@ test("Mermaid renders locally, preserves invalid sources and survives navigation
     "## 3. 클라이언트 · 서버 요청 흐름",
     "```mermaid\nsequenceDiagram\n    autonumber\n    participant C as 클라이언트\n    participant S as 서버\n    C->>S: 사업자 정보 확인\n    S-->>C: 검증 결과\n    C->>S: 회원가입 요청\n    S-->>C: 가입 완료\n```",
     "```\nsequenceDiagram\n    A->>B: 언어 표시 없는 시퀀스\n```",
-    "```mermaid\nflowchart LR\n    A[입력] --> B[완료]\n```",
+    '```mermaid\nflowchart TD\n    A["현재 번호 확인 차단<br/>VERIFICATION_ATTEMPT_EXCEEDED"] --> B["VERIFICATION_INVALID_CODE"]\n    B --> C[인증번호 입력 대기] --> D[인증번호 확인 요청] --> E[완료]\n```',
     "```mermaid\ninvalid diagram syntax\n```",
     "```js\nconst message = '일반 코드는 유지';\n```",
   ].join("\n\n");
@@ -347,6 +347,45 @@ test("Mermaid renders locally, preserves invalid sources and survives navigation
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
   await expect(expand).toBeFocused();
+  const flowchart = page.locator(".diagram").nth(2);
+  const labelsFit = (diagram) => diagram.locator(".nodeLabel").evaluateAll((labels) => labels.map((label) => {
+    const box = label.closest("foreignObject").getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return [...range.getClientRects()].every((rect) => rect.right <= box.right + 1 && rect.bottom <= box.bottom + 1);
+  }));
+  expect(await labelsFit(flowchart)).toEqual(Array(5).fill(true));
+  await expect(page.locator(".diagram").nth(2).locator(".nodeLabel").first()).toHaveCSS("word-break", "keep-all");
+  await page.locator(".diagram").nth(2).getByRole("button", { name: "다이어그램 크게 보기" }).click();
+  await expect(modal.locator(".nodeLabel").first()).toHaveCSS("word-break", "keep-all");
+  expect(await labelsFit(modal)).toEqual(Array(5).fill(true));
+  const widthFit = modal.getByRole("button", { name: "너비 맞춤" });
+  await expect(widthFit).toHaveAttribute("aria-pressed", "true");
+  await expect(widthFit).toHaveCSS("background-color", "rgb(234, 244, 255)");
+  const scrollArea = modal.locator(".diagram-viewport");
+  await expect.poll(() => scrollArea.evaluate((node) => ({
+    fitsWidth: node.scrollWidth === node.clientWidth,
+    overflowsHeight: node.scrollHeight > node.clientHeight,
+  }))).toEqual({ fitsWidth: true, overflowsHeight: true });
+  await expect.poll(() => scrollArea.evaluate((node) =>
+    Math.abs(node.querySelector("svg").getBoundingClientRect().width - (node.clientWidth - 32))
+  )).toBeLessThan(1);
+  await scrollArea.hover();
+  await page.mouse.wheel(0, 450);
+  await expect.poll(() => scrollArea.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await modal.getByRole("button", { name: "화면 맞춤" }).click();
+  await expect(widthFit).toHaveAttribute("aria-pressed", "false");
+  await expect(modal.getByRole("button", { name: "화면 맞춤" })).toHaveAttribute("aria-pressed", "true");
+  await expect(modal.getByRole("button", { name: "화면 맞춤" })).toHaveCSS("background-color", "rgb(234, 244, 255)");
+  await expect.poll(() => scrollArea.evaluate((node) => node.scrollTop)).toBe(0);
+  const arrow = modal.locator("path[marker-end]").first();
+  expect(await arrow.evaluate((path) => {
+    const reference = getComputedStyle(path).markerEnd.match(/#([^"')]+)/)?.[1];
+    const marker = reference && document.getElementById(reference);
+    return marker?.localName === "marker" && marker.closest("svg") === path.closest("svg");
+  })).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
   await expect(page.locator(".diagram-error")).toHaveCount(1);
   await expect(page.locator("pre code.language-mermaid")).toHaveText("invalid diagram syntax\n");
   await expect(page.locator("pre code.language-js")).toContainText("일반 코드는 유지");
@@ -549,6 +588,81 @@ test("table searches are automatic and keep filters independent", async ({ page 
   await expect(page.locator("[data-table-search]")).toHaveCount(0);
 });
 
+test("wide view hides both side panels and keeps the reading position when toggled", async ({ page }) => {
+  await page.setViewportSize({ width: 1512, height: 850 });
+  await page.goto("./#/guide%2F03-section-template");
+  const article = page.locator("#article");
+  const heading = article.getByRole("heading", { name: "2. 검색 실행" });
+  const toggle = page.getByRole("switch", { name: "전체 너비" });
+  await expect(heading).toBeVisible();
+  await page.getByLabel("문서 액션 더보기").click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.focus();
+  await heading.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - 1);
+  });
+  const initial = await heading.boundingBox();
+  const width = (await article.boundingBox()).width;
+
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".document-actions")).toHaveAttribute("open", "");
+  await expect(page.locator(".sidebar")).toBeHidden();
+  await expect(page.locator(".toc")).toBeHidden();
+  expect((await article.boundingBox()).width).toBeGreaterThan(width);
+  expect((await heading.boundingBox()).y).toBeCloseTo(initial.y, 0);
+
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator(".document-actions")).toHaveAttribute("open", "");
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await expect(page.locator(".toc")).toBeVisible();
+  expect((await article.boundingBox()).width).toBeCloseTo(width);
+  expect((await heading.boundingBox()).y).toBeCloseTo(initial.y, 0);
+});
+
+test("Markdown tables wrap to fit and only scroll when their columns cannot fit", async ({ page }) => {
+  const description = "최근 연동 실패 건수를 집계하고 전체 오류 목록을 표시합니다. ".repeat(4).trim();
+  const wideRow = (cell) => `| ${Array(12).fill(cell).join(" | ")} |`;
+  const html = new MarkdownIt().render([
+    "| No. | 기능명 | 기능 역할 | 비고 |",
+    "| --- | --- | --- | --- |",
+    `| 1 | SAP 연동 오류 | ${description} | ${description} |`,
+    "",
+    wideRow("기능명"),
+    wideRow("---"),
+    wideRow("SAP 연동 오류"),
+  ].join("\n"));
+  await page.route("**/site.json", (route) => route.fulfill({ json: {
+    title: "문서",
+    tabs: [{ slug: "guide", title: "안내" }],
+    documents: [{ id: "guide/table", tab: "guide", path: "table.md", title: "이슈 모니터링", toc: [], sections: [], html }],
+  } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./#/guide%2Ftable");
+  const tables = page.locator("article .table-scroll");
+  await expect(tables).toHaveCount(2);
+  const layout = await tables.first().evaluate((element) => {
+    const table = element.querySelector("table");
+    const cells = table.tBodies[0].rows[0].cells;
+    const range = document.createRange();
+    range.selectNodeContents(cells[1]);
+    const shortCellLines = range.getClientRects().length;
+    range.selectNodeContents(cells[2]);
+    return {
+      fits: element.scrollWidth === element.clientWidth,
+      shortCellLines,
+      longCellWraps: range.getClientRects().length > 1,
+      pageFits: document.documentElement.scrollWidth === window.innerWidth,
+    };
+  });
+  expect(layout).toEqual({ fits: true, shortCellLines: 1, longCellWraps: true, pageFits: true });
+  expect(await tables.last().evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft;
+  })).toBeGreaterThan(0);
+});
+
 test("desktop and mobile layouts stay within the viewport", async ({
   page,
 }, testInfo) => {
@@ -583,7 +697,7 @@ test("section tables filter by any cell and restore rows on clear", async ({ pag
   await page.goto("./#/guide%2F03-section-template");
   await expect(page.locator("article h2")).toHaveCount(4);
   await expect(page.locator("[data-table-search]")).toHaveCount(3);
-  await expect(page.locator(".section-tools + table")).toHaveCount(3);
+  await expect(page.locator(".section-tools + .table-scroll > table")).toHaveCount(3);
   const section = page.locator(".search-section").nth(0);
   const input = page.getByRole("searchbox", { name: "문서 준비 검색", exact: true });
   await expect(section.locator("tbody tr:visible")).toHaveCount(6);
@@ -668,7 +782,43 @@ test("comments attach a selected passage and remain expanded", async ({ page }) 
   await expect(page.locator(".comment-list details, .comment-list summary")).toHaveCount(0);
 });
 
-test('comment lane and table of contents adapt without overlapping', async ({ page }) => {
+test('table cell comments stay usable without adding horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.route('**/site.json', (route) => route.fulfill({ json: {
+    title: '문서', tabs: [{ slug: 'guide', title: '안내' }],
+    documents: [{
+      id: 'guide/test', tab: 'guide', path: 'test.md', title: '이슈 모니터링', toc: [{ title: '연동 오류', anchor: 'errors', level: 2 }], sections: [],
+      html: '<h1>이슈 모니터링</h1><h2 id="errors">연동 오류</h2><table><thead><tr><th>기능명</th><th>비고</th></tr></thead><tbody><tr><td>SAP 연동 오류</td><td>처리 내역</td></tr></tbody></table>',
+    }],
+  } }));
+  await page.route('**/__doxen/comments**', (route) => {
+    const comment = {
+      id: '1', block: JSON.stringify(['처리 내역', 0]),
+      author: 'a@example.com', body: '기존 댓글', quote: '', created_at: '2026-11-11T00:00:00Z',
+    };
+    return route.request().method() === 'POST'
+      ? route.fulfill({ status: 201, json: { ...comment, ...route.request().postDataJSON(), id: '2', mine: true } })
+      : route.fulfill({ json: [comment] });
+  });
+  await page.goto('./#/guide%2Ftest');
+  const table = page.locator('.table-scroll');
+  const overflow = () => table.evaluate((element) => element.scrollWidth - element.clientWidth);
+  const trigger = table.getByRole('button', { name: '댓글 1개 더보기' });
+  await expect(trigger).toBeVisible();
+  await expect.poll(overflow).toBe(0);
+  await trigger.click();
+  const panel = table.locator('.comment-panel:not([hidden])');
+  await expect(panel.getByText('기존 댓글')).toBeInViewport();
+  const card = await panel.boundingBox();
+  const content = await page.locator('main#content').boundingBox();
+  expect(card.x).toBeCloseTo(content.x + content.width, 0);
+  await panel.locator('textarea').fill('새 셀 댓글');
+  await panel.getByRole('button', { name: '댓글 등록' }).click();
+  await expect(panel.getByText('새 셀 댓글')).toBeInViewport();
+  expect(await overflow()).toBe(0);
+});
+
+test('comment panels open beside the document and stay within the viewport', async ({ page }) => {
   await page.route('**/site.json', (route) => route.fulfill({ json: {
     title: '문서', tabs: [{ slug: 'guide', title: '안내' }],
     documents: [{ id: 'guide/test', tab: 'guide', path: 'test.md', title: '테스트', toc: [{ title: '본문', anchor: 'body', level: 2 }], sections: [], html: '<h1>테스트</h1><h2 id="body">본문</h2><p>댓글이 있는 문단입니다.</p>' }],
@@ -703,7 +853,8 @@ test('comment lane and table of contents adapt without overlapping', async ({ pa
     expect(card.x).toBeGreaterThanOrEqual(0);
     expect(card.x + card.width).toBeLessThanOrEqual(width);
     if (width >= 1600) await expect(page.locator('body')).toHaveClass(/comment-card-open/);
-    if (width < 1600) expect(card.x + card.width).toBeCloseTo(width - 16, 0);
+    const content = await page.locator('main#content').boundingBox();
+    expect(card.x).toBeCloseTo(Math.min(content.x + content.width, width - 16 - card.width), 0);
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await expect(page.locator('body')).not.toHaveClass(/comment-card-open/);
   }
@@ -966,8 +1117,8 @@ test('document actions show icons, share the page and close outside', async ({ p
   const github = page.getByRole('link', { name: 'GitHub 저장소 바로가기' });
   await expect(github).toHaveAttribute('href', 'https://github.com/example/docs');
   await expect(github).toHaveCSS('text-decoration-line', 'none');
-  await expect(page.locator('.document-actions-menu svg')).toHaveCount(5);
-  await expect(page.locator('.document-actions-menu > :not([role=separator])')).toHaveText(['문서 다운로드', '댓글 모두 보기', '공유하기', 'GitHub 저장소 바로가기']);
+  await expect(page.locator('.document-actions-menu svg')).toHaveCount(6);
+  await expect(page.locator('.document-actions-menu > :not([role=separator])')).toHaveText(['문서 다운로드', '댓글 모두 보기', '공유하기', '전체 너비', 'GitHub 저장소 바로가기']);
   await expect(page.locator('.document-actions-divider')).toBeVisible();
   const gap = await page.locator('.document-actions-menu').evaluate((menu) => menu.getBoundingClientRect().top - menu.previousElementSibling.getBoundingClientRect().bottom);
   expect(gap).toBe(8);
