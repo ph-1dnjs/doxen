@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, SignJWT, exportJWK, createLocalJWKSet } from "jose";
 import { accessWorker } from "../src/access-worker.js";
+import { readAiResult } from "../src/workers-ai.js";
 import { resolveWrangler, deploy, checkProject, validateDeployment } from "../src/deploy.js";
 import { init } from "../src/init.js";
 import { loadConfig } from "../src/config.js";
@@ -10,6 +11,7 @@ import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setupAssistant } from "../src/assistant-setup.js";
+import { chunksForSite, identifyChunks, indexVersion } from "../client/rag.js";
 import { readDeploymentState } from "../src/deploy-state.js";
 
 const settings = {
@@ -35,35 +37,64 @@ test("Workers AI setup requires a ready deployment and explicit Free confirmatio
   assert.equal((await readDeploymentState(root, config.file)).workersAiFree, true);
 });
 
-test("Workers AI endpoint requires Access and handles free quota exhaustion", async () => {
+test("Workers AI endpoint requires Access and reports the failing stage", async (t) => {
   const { privateKey, publicKey } = await generateKeyPair("RS256");
   const keys = createLocalJWKSet({ keys: [{ ...await exportJWK(publicKey), kid: "assistant", alg: "RS256" }] });
   const worker = accessWorker(settings.access, keys, true);
   const token = await new SignJWT({ email: "member@example.com" }).setProtectedHeader({ alg: "RS256", kid: "assistant" })
     .setIssuer(settings.access.teamDomain).setAudience(settings.access.audiences).setIssuedAt().setExpirationTime("5m").sign(privateKey);
-  const site = { documents: [{ id: "guide/start", title: "시작", sections: [{ title: "설치", text: "npm install", anchor: "install" }] }] };
+  const id = "c".repeat(64), gone = "d".repeat(64);
   let calls = 0;
+  const assets = { [`/__doxen-chunks/${id}.json`]: { id, title: "시작", heading: "설치", text: "npm install", documentType: "유형 미지정", modified: "" }, "/__doxen-chunks/version.json": { version: "v2" } };
   const requestedAssets = [];
-  const env = { ASSETS: { fetch: async (request) => { requestedAssets.push(new URL(request.url).pathname); return new URL(request.url).pathname === "/__doxen-chunks/0.json" ? Response.json({ title: "시작", heading: "설치", text: "npm install", documentType: "유형 미지정", modified: "" }) : new Response("not found", { status: 404 }); } }, AI: { run: async () => { calls++; return { response: calls % 2 ? "npm install 명령으로 설치합니다 [1]" : JSON.stringify({ supported: true, evidence: "npm install" }) }; } } };
+  // Pages answers unknown paths with index.html and status 200.
+  const env = { ASSETS: { fetch: async (request) => { const name = new URL(request.url).pathname; requestedAssets.push(name); return assets[name] ? Response.json(assets[name]) : new Response("<html></html>"); } },
+    AI: { run: async () => { calls++; return { response: calls % 2 ? "npm install 명령으로 설치합니다 [1]" : JSON.stringify({ supported: true, evidence: "npm install" }) }; } } };
+  const logged = t.mock.method(console, "log", () => {});
   const headers = { "content-type": "application/json", origin: "https://team-docs.pages.dev", "cf-access-jwt-assertion": token };
   const url = "https://team-docs.pages.dev/__doxen/assistant";
-  const body = JSON.stringify({ question: "설치 방법", sources: [{ index: 0, text: "npm install" }] });
+  const body = JSON.stringify({ question: "설치 방법", version: "v1", sources: [id] });
+  const send = (value) => worker.fetch(new Request(url, { method: "POST", headers, body: typeof value === "string" ? value : JSON.stringify(value) }), env);
   assert.equal((await worker.fetch(new Request(url, { method: "POST", headers: { ...headers, "cf-access-jwt-assertion": "invalid" }, body }), env)).status, 403);
   assert.equal((await worker.fetch(new Request(url, { method: "POST", headers: { ...headers, origin: "https://evil.example" }, body }), env)).status, 403);
+  for (const sources of [["../site"], [id, id], [], Array(9).fill(id)])
+    assert.equal((await send({ question: "설치", version: "v1", sources })).status, 400);
   assert.equal(calls, 0);
-  const response = await worker.fetch(new Request(url, { method: "POST", headers, body }), env);
+  // Another document changed (v1 -> v2), the cited chunk did not: not a mismatch.
+  const response = await send(body);
   const answer = await response.json();
   assert.equal(answer.answer, "npm install 명령으로 설치합니다 [1]");
-  assert.deepEqual(answer.evidence, [{ number: 1, evidence: ["npm install"] }]);
+  assert.deepEqual(answer.evidence, [{ number: 1, id, evidence: ["npm install"] }]);
   assert.ok(answer.timings.generationMs >= 0 && answer.timings.verificationMs >= 0);
   assert.equal(calls, 2);
-  assert.deepEqual(requestedAssets, ["/__doxen-chunks/0.json"]);
-  const stale = JSON.stringify({ question: "설치", sources: [{ index: 0, text: "old content" }] });
-  assert.equal((await worker.fetch(new Request(url, { method: "POST", headers, body: stale }), env)).status, 409);
+  assert.deepEqual(requestedAssets, [`/__doxen-chunks/${id}.json`]);
+  assert.doesNotMatch(JSON.stringify(logged.mock.calls.map((call) => call.arguments)), /npm install|설치/);
+  const failed = async (value, status, stage) => { const result = await send(value); assert.equal(result.status, status); assert.equal((await result.json()).stage, stage); };
+  await failed({ question: "설치", version: "v1", sources: [gone] }, 409, "version");
+  await failed({ question: "설치", version: "v2", sources: [gone] }, 503, "context");
+  await failed({ question: "설치", sources: [{ index: 0, text: "old" }] }, 409, "version");
+  env.AI.run = async () => ({ choices: [{ message: { content: "", reasoning_content: "npm install" }, finish_reason: "length" }] });
+  await failed(body, 502, "generation");
+  env.AI.run = async () => ({ response: "NO_EVIDENCE" });
+  await failed(body, 422, "no_evidence");
+  let turn = 0;
+  env.AI.run = async () => { if (turn++) throw Object.assign(new Error("quota"), { code: 3036 }); return { response: "npm install 명령으로 설치합니다 [1]" }; };
+  await failed(body, 429, "quota");
   env.AI.run = async () => { throw Object.assign(new Error("quota"), { code: 3036 }); };
-  const limited = await worker.fetch(new Request(url, { method: "POST", headers, body }), env);
+  const limited = await send(body);
   assert.equal(limited.status, 429);
   assert.match(await limited.text(), /무료 사용량/);
+});
+
+test("Workers AI results are read in every known shape and never from reasoning", () => {
+  const read = (value) => readAiResult(value).text;
+  assert.equal(read({ response: " 답 " }), "답");
+  assert.equal(read({ response: { supported: true } }), '{"supported":true}');
+  assert.equal(read({ choices: [{ message: { content: "답", reasoning_content: "생각" } }] }), "답");
+  assert.equal(read({ output: [{ type: "reasoning", content: [{ type: "reasoning_text", text: "생각" }] }, { type: "message", content: [{ type: "output_text", text: "답" }] }] }), "답");
+  assert.equal(read({ result: { response: "답" } }), "답");
+  assert.equal(read("<|channel|>analysis<|message|>생각<|end|><|start|>assistant<|channel|>final<|message|>답<|return|>"), "답");
+  for (const value of [null, undefined, {}, { choices: [{ message: { content: null, reasoning_content: "생각" } }] }]) assert.equal(read(value), "");
 });
 
 test("deployment rejects absent and unsafe access configuration", () => {
@@ -205,6 +236,11 @@ test("deploy builds before invoking local Wrangler and propagates upload failure
   assert.deepEqual(enabled.config.ai, { binding: "AI" });
   const site = JSON.parse(await readFile(path.join(config.root, ".docs-dist", "site.json")));
   assert.deepEqual(site.assistant, { provider: "workers-ai-free" });
+  // The browser derives the same chunk IDs and version that were published.
+  const chunks = await identifyChunks(chunksForSite(site));
+  const published = path.join(config.root, ".docs-dist", "__doxen-chunks");
+  assert.equal(JSON.parse(await readFile(path.join(published, "version.json"))).version, await indexVersion(chunks));
+  for (const chunk of chunks) assert.deepEqual(JSON.parse(await readFile(path.join(published, `${chunk.id}.json`))), chunk);
   await assert.rejects(readFile(path.join(invocation.cwd, "wrangler.json")), { code: "ENOENT" });
   await writeFile(path.join(wrangler, "bin", "wrangler.js"), "process.exit(9);");
   await assert.rejects(deploy(config), /종료 코드 9/);

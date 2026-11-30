@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { answerSystemPrompt, verifyAnswer, verificationPrompt, parseVerification } from "../client/rag.js";
+import { answerSystemPrompt, verifyAnswer, verificationPrompt, parseVerification, formatContext, formatVerification, failureMessages } from "../client/rag.js";
+import { runAi, isQuotaError } from "./workers-ai.js";
 
 export function accessWorker(access, keys = createRemoteJWKSet(
   new URL(`${access.teamDomain}/cdn-cgi/access/certs`),
@@ -33,6 +34,13 @@ export function accessWorker(access, keys = createRemoteJWKSet(
         if (!workersAiFree || !env.AI) return new Response("문서 도우미 서버가 설정되지 않았습니다.", { status: 503, headers });
         if (request.method !== "POST" || request.headers.get("origin") !== url.origin || !request.headers.get("content-type")?.startsWith("application/json"))
           return new Response("잘못된 요청", { status: 403, headers });
+        // Logs carry stages, IDs and counts only: no questions, answers or document text.
+        const requestId = crypto.randomUUID();
+        const log = (stage, detail = {}) => console.log(JSON.stringify({ doxen: "assistant", requestId, stage, ...detail }));
+        const fail = (stage, status, detail) => {
+          log(stage, detail);
+          return Response.json({ stage, message: failureMessages[stage], requestId, ...(detail?.claims ? { claims: detail.claims } : {}) }, { status, headers });
+        };
         let data;
         try {
           const body = await request.text();
@@ -40,37 +48,61 @@ export function accessWorker(access, keys = createRemoteJWKSet(
           data = JSON.parse(body);
         } catch { return new Response("잘못된 요청", { status: 400, headers }); }
         if (typeof data?.question !== "string" || !data.question.trim() || data.question.length > 500 ||
-            !Array.isArray(data.sources) || !data.sources.length || data.sources.length > 8 ||
-            !data.sources.every((source) => Number.isSafeInteger(source?.index) && source.index >= 0 && typeof source.text === "string" && source.text.length <= 1100))
+            !Array.isArray(data.sources) || !data.sources.length || data.sources.length > 8)
           return new Response("잘못된 요청", { status: 400, headers });
-        const selected = await Promise.all(data.sources.map(async (source) => {
-          const asset = await env.ASSETS.fetch(new Request(new URL(`/__doxen-chunks/${source.index}.json`, url)));
-          return asset.ok ? asset.json() : null;
-        }));
-        if (data.sources.some((source, i) => !selected[i] || selected[i].text !== source.text)) return new Response("문서가 변경되었습니다. 새로고침해 주세요.", { status: 409, headers });
-        const context = selected.map((chunk, i) => `[${i + 1}] ${chunk.title} / ${chunk.heading} (${chunk.documentType}, 수정일 ${chunk.modified || "미상"})\n${chunk.text}`).join("\n\n");
+        // A tab opened before this protocol sends array positions instead of IDs.
+        if (data.sources.every((source) => Number.isSafeInteger(source?.index))) return fail("version", 409, { reason: "old_client" });
+        if (!data.sources.every((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)) || new Set(data.sources).size !== data.sources.length)
+          return new Response("잘못된 요청", { status: 400, headers });
+        // Pages may answer a missing asset with index.html, so the content decides.
+        const asset = async (name) => {
+          try {
+            const response = await env.ASSETS.fetch(new Request(new URL(`/__doxen-chunks/${name}.json`, url)));
+            return response.ok ? await response.json() : null;
+          } catch { return null; }
+        };
+        const started = performance.now();
+        const selected = await Promise.all(data.sources.map((id) => asset(id)));
+        const missing = data.sources.filter((id, i) => selected[i]?.id !== id || typeof selected[i].text !== "string");
+        if (missing.length) {
+          const current = (await asset("version"))?.version;
+          // Same index but unreadable chunks is a delivery failure, not an edit.
+          const changed = typeof current === "string" && current !== data.version;
+          return fail(changed ? "version" : "context", changed ? 409 : 503, { missing, clientVersion: String(data.version).slice(0, 64), serverVersion: current });
+        }
+        const diagnostics = { sources: data.sources.map((id) => id.slice(0, 12)) };
         try {
+          const contextMs = performance.now() - started;
           const generationStarted = performance.now();
-          const result = await env.AI.run("@cf/openai/gpt-oss-20b", { messages: [
+          const generated = await runAi(env.AI, [
             { role: "system", content: answerSystemPrompt },
-            { role: "user", content: `참고 자료:\n${context}\n\n질문: ${data.question}` },
-          ], max_tokens: 768 });
-          const answer = typeof result?.response === "string" ? result.response.trim() : "";
+            { role: "user", content: `참고 자료:\n${formatContext(selected)}\n\n질문: ${data.question}` },
+          ], { max_tokens: 3000, temperature: 0.1, seed: 1 }, (result) => log("generation_retry", { shape: result.shape, finish: result.finish }));
           const generationMs = performance.now() - generationStarted;
+          Object.assign(diagnostics, { shape: generated.shape, finish: generated.finish, answerLength: generated.text.length });
+          if (!generated.text) return fail("generation", 502, diagnostics);
           const verificationStarted = performance.now();
-          const checked = await verifyAnswer(answer, selected, async (claim, source) => {
-            const result = await env.AI.run("@cf/openai/gpt-oss-20b", { messages: [
-              { role: "system", content: verificationPrompt },
-              { role: "user", content: `주장: ${claim}\n문서 근거: ${source.text}` },
-            ], max_tokens: 350 });
-            return parseVerification(result?.response || "");
-          });
-          if (!checked) return new Response("문서에서 답변의 근거를 확인하지 못했습니다.", { status: 502, headers });
-          return Response.json({ answer: checked.answer, evidence: checked.sources.map(({ number, evidence }) => ({ number, evidence })), timings: { generationMs, verificationMs: performance.now() - verificationStarted } }, { headers });
+          const checked = await verifyAnswer(generated.text, selected, async (claim, sources) => {
+            try {
+              const result = await runAi(env.AI, [
+                { role: "system", content: verificationPrompt },
+                { role: "user", content: formatVerification(claim, sources) },
+              ], { max_tokens: 2000, temperature: 0, seed: 1 });
+              return parseVerification(result.text);
+            } catch (error) {
+              if (isQuotaError(error)) error.fatal = true;
+              throw error;
+            }
+          }, { parallel: true });
+          const claims = checked.claims.map(({ cited, verified, reason }) => ({ cited, verified, ...(reason ? { reason } : {}) }));
+          if (checked.stage !== "ok") return fail(checked.stage, checked.stage === "no_evidence" ? 422 : 502, { ...diagnostics, claims });
+          const timings = { contextMs, generationMs, verificationMs: performance.now() - verificationStarted };
+          log("ok", { ...diagnostics, claims, ...timings });
+          return Response.json({ answer: checked.answer, requestId, claims, timings,
+            evidence: checked.sources.map(({ number, id, evidence }) => ({ number, id, evidence })) }, { headers });
         } catch (error) {
-          const code = Number(error?.code) || Number(String(error?.message || "").match(/\b3036\b/)?.[0]);
-          if (code === 3036) return new Response("오늘의 무료 사용량을 모두 사용했습니다. 내일 오전 9시 이후 다시 시도해 주세요.", { status: 429, headers });
-          return new Response("AI 답변을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.", { status: 503, headers });
+          if (isQuotaError(error)) return fail("quota", 429, diagnostics);
+          return fail("generation", 503, { ...diagnostics, error: String(error?.name || "Error"), code: Number(error?.code) || undefined });
         }
       }
       if (url.pathname === "/__doxen/comments") {

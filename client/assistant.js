@@ -69,7 +69,7 @@ export function initAssistant(site) {
   };
   function handleWorkerMessage({ data }) {
       if (data.type === "status") { status.textContent = data.message; return; }
-      status.textContent = [data.semanticError ? "의미 검색 모델을 사용할 수 없어 키워드 검색을 사용했습니다." : "", data.timings ? Object.entries({ "질문 임베딩": data.timings.embeddingMs, "벡터 검색": data.timings.vectorMs, "키워드 검색": data.timings.keywordMs, "재정렬": data.timings.rerankMs, "문맥 확장": data.timings.contextMs, "답변 생성": data.timings.generationMs, "근거 검증": data.timings.verificationMs, "전체": data.timings.totalMs }).filter(([, ms]) => Number.isFinite(ms)).map(([label, ms]) => `${label} ${(ms / 1000).toFixed(1)}초`).join(" · ") : ""].filter(Boolean).join(" ");
+      status.textContent = [data.refreshed ? "문서가 변경되어 최신 내용으로 답변했습니다. 화면의 문서도 보려면 새로고침해 주세요." : "", data.semanticError ? "의미 검색 모델을 사용할 수 없어 키워드 검색을 사용했습니다." : "", data.timings ? Object.entries({ "질문 임베딩": data.timings.embeddingMs, "벡터 검색": data.timings.vectorMs, "키워드 검색": data.timings.keywordMs, "재정렬": data.timings.rerankMs, "문맥 확장": data.timings.contextMs, "답변 생성": data.timings.generationMs, "근거 검증": data.timings.verificationMs, "전체": data.timings.totalMs }).filter(([, ms]) => Number.isFinite(ms)).map(([label, ms]) => `${label} ${(ms / 1000).toFixed(1)}초`).join(" · ") : ""].filter(Boolean).join(" ");
       input.disabled = false; submit.disabled = false;
       if (data.type === "error") addMessage(data.message, "bot");
       if (data.type === "result") {

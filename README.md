@@ -252,7 +252,20 @@ npx doxen deploy
 
 첫 명령으로 비공개 사이트를 배포하고, 두 번째 명령에서 Workers Free 유지 조건을 확인한 뒤 마지막 명령으로 설정을 반영합니다. Cloudflare Pages에 Workers AI 바인딩 `AI`가 연결되어야 합니다. 자동 바인딩이 적용되지 않으면 Cloudflare 대시보드의 Workers & Pages → 프로젝트 → Settings → 환경 → Bindings에서 Workers AI를 추가하고 이름을 `AI`로 지정한 뒤 다시 배포하세요. 운영·미리보기 환경은 각각 설정이 필요할 수 있습니다. [Cloudflare 바인딩 안내](https://developers.cloudflare.com/pages/functions/bindings/#workers-ai)
 
+
 무료 한도 도달 시 문서 발췌는 보여주되 AI 요청은 Cloudflare에서 거부하고 다음 초기화까지 답변을 생성하지 않습니다. 용량 부족과 일시 장애는 별도로 안내합니다. 로컬 `doxen dev`는 기기 내 모델을 사용하고, Workers AI를 호출하지 않습니다. 기능을 끄려면 `.doxen-deploy.json`의 `workersAiFree`를 `false`로 변경하고 다시 배포하세요. 수동 `deploy` 설정을 사용하는 경우 `deploy.workersAiFree: true`를 지정하고 동일한 플랜 조건을 지켜야 합니다.
+
+답변이 표시되지 않으면 실패 단계를 확인하세요. 브라우저 콘솔의 `[doxen-assistant]` 로그에 검색 점수, 전달한 문맥, 출처 연결, 실패 단계가 남고(기기 밖으로 전송하지 않음), Pages Functions 로그에는 `requestId`와 단계, 청크 ID, 응답 형태만 남습니다(질문·답변·문서 본문은 기록하지 않음).
+
+| 단계 | 의미 |
+| --- | --- |
+| `no_match` | 관련 문서를 검색하지 못함 |
+| `no_evidence` | 검색된 문서에 답이 없음 |
+| `context` | 문서 구간을 모델에 전달하지 못함 |
+| `generation` | 모델이 답변을 만들지 못함 (`shape`, `finish` 확인) |
+| `mapping` | 답변과 원문 출처를 연결하지 못함 |
+| `verification`, `verifier_unavailable` | 근거와 일치하지 않음, 근거 확인을 완료하지 못함 |
+| `version` | 인용할 문서가 실제로 변경됨 (인덱스를 갱신하고 한 번 다시 시도) |
 
 ### 정적 사이트 빌드
 
