@@ -1,11 +1,164 @@
 import { test, expect } from "@playwright/test";
 import MarkdownIt from "markdown-it";
 
+test("assistant offers a shortcut to the latest conversation when scrolled up", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
+  for (const question of ["문서는 어떻게 찾나요?", "탭별 검색이 가능한가요?", "특정 위치를 공유할 수 있나요?", "댓글은 어떻게 남기나요?", "검색 결과가 없어요."]) {
+    await page.locator("#assistant-chat-faq").getByRole("button", { name: question }).click();
+  }
+  const messages = page.locator("#assistant-messages");
+  const shortcut = page.locator("#assistant-scroll-bottom");
+  await expect(shortcut).toBeHidden();
+  await messages.evaluate((element) => { element.scrollTop = 0; });
+  await expect(shortcut).toBeVisible();
+  await shortcut.click();
+  await expect(shortcut).toBeHidden();
+  expect(await messages.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test("assistant shows actual preparation progress and answer writing state", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = class {
+      constructor() { window.assistantWorker = this; }
+      postMessage() {}
+      terminate() {}
+    };
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "문서에 질문하기" });
+  await input.fill("질문");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveAttribute("placeholder", "답변을 준비하고 있어요...");
+  await page.evaluate(() => window.assistantWorker.onmessage({ data: { type: "status", phase: "preparing", done: 11, total: 18 } }));
+  await expect(page.getByRole("progressbar", { name: "문서 인덱스 준비" })).toHaveAttribute("aria-valuenow", "61");
+  await expect(page.locator(".assistant-pending")).toContainText("문서 조각 11 / 18개 · 61%");
+  await page.evaluate(() => window.assistantWorker.onmessage({ data: { type: "status", phase: "answering" } }));
+  await expect(page.locator(".assistant-pending")).toContainText("답변을 작성하고 있어요.");
+  await page.evaluate(() => window.assistantWorker.onmessage({ data: { type: "result", answer: "답변", sources: [] } }));
+  await expect(page.locator(".assistant-pending")).toHaveCount(0);
+  await expect(page.locator(".assistant-message.bot")).toHaveText("답변");
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveAttribute("placeholder", "궁금한 내용을 입력하세요");
+});
+
+test("assistant stops an answer and restores quick questions", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = class {
+      constructor() { window.assistantWorker = this; }
+      postMessage(data) { if (data.type === "cancel") queueMicrotask(() => this.onmessage({ data: { type: "cancelled" } })); }
+      terminate() { this.terminated = true; }
+    };
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "문서에 질문하기" });
+  await input.fill("첫 질문");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await expect(page.locator("#assistant-chat-faq")).toBeHidden();
+  await page.evaluate(() => { window.stoppedWorker = window.assistantWorker; });
+  await page.getByRole("button", { name: "답변 생성 중지" }).click();
+  await expect.poll(() => page.evaluate(() => window.stoppedWorker.terminated)).toBe(true);
+  await expect(input).toBeEnabled();
+  await expect(input).toBeFocused();
+  await expect(page.locator("#assistant-chat-faq")).toBeVisible();
+  await expect(page.locator(".assistant-pending")).toHaveCount(0);
+  await page.evaluate(() => window.stoppedWorker.onmessage({ data: { type: "result", answer: "늦은 답변", sources: [] } }));
+  await expect(page.locator(".assistant-message.bot")).toHaveCount(0);
+  await input.fill("다음 질문");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await page.evaluate(() => window.assistantWorker.onmessage({ data: { type: "result", answer: "새 답변", sources: [] } }));
+  await expect(page.locator(".assistant-message.bot")).toHaveText("새 답변");
+  await expect(page.locator("#assistant-chat-faq")).toBeVisible();
+});
+
+test("assistant panel can reopen while closing and respects reduced motion", async ({ page }) => {
+  await page.goto("./");
+  const toggle = page.locator("#assistant-toggle");
+  const panel = page.locator("#assistant-panel");
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await toggle.evaluate((button) => { button.click(); button.click(); });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  await expect(panel).toBeHidden();
+  await expect(toggle).toBeFocused();
+});
+
+test("assistant welcome card appears above the overlapping header", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  const card = page.locator(".assistant-help-card");
+  const header = page.locator(".assistant-head");
+  const cardBox = await card.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(cardBox.y).toBeLessThan(headerBox.y + headerBox.height);
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest(".assistant-help-card") !== null, { x: cardBox.x + 8, y: cardBox.y + 8 })).toBe(true);
+  await page.getByRole("button", { name: /문서에 질문하기/ }).click();
+  await expect(page.getByRole("textbox", { name: "문서에 질문하기" })).toBeVisible();
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 667 }]) {
+  test(`assistant chat layout keeps its header and suggestions accessible at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("./");
+    await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+    await page.getByRole("button", { name: "대화", exact: true }).click();
+    const panel = await page.locator("#assistant-panel").boundingBox();
+    const toolbar = await page.locator("#assistant-chat .assistant-toolbar").boundingBox();
+    expect(Math.abs(toolbar.x - panel.x)).toBeLessThan(1);
+    expect(Math.abs(toolbar.width - panel.width)).toBeLessThan(1);
+    expect(toolbar.height).toBeCloseTo(56, 1);
+    const chips = page.locator("#assistant-chat-faq");
+    expect(await chips.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
+    await expect(chips.getByRole("button")).toHaveCount(5);
+    for (const button of await chips.getByRole("button").all()) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport();
+      const visible = await button.evaluate((element) => {
+        const button = element.getBoundingClientRect();
+        const scroll = element.closest(".assistant-messages").getBoundingClientRect();
+        return button.top >= scroll.top && button.bottom <= scroll.bottom;
+      });
+      expect(visible).toBe(true);
+    }
+    await expect(page.getByRole("textbox", { name: "문서에 질문하기" })).toBeInViewport();
+    await page.getByRole("button", { name: "이전 대화" }).click();
+    const historyHeader = await page.locator("#assistant-history-view .assistant-toolbar").boundingBox();
+    expect(Math.abs(historyHeader.width - panel.width)).toBeLessThan(1);
+  });
+}
+
+test("assistant FAQ and history deletion follow the panel flow", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "문서 찾기", exact: true }).click();
+  await expect(page.locator(".assistant-message.user")).toHaveText("문서는 어떻게 찾나요?");
+  await expect(page.locator(".assistant-message.bot")).toContainText("Ctrl K");
+  await page.getByRole("button", { name: "이전 대화" }).click();
+  await page.getByRole("button", { name: "이 대화 삭제" }).click();
+  await expect(page.getByRole("dialog", { name: "이 대화를 삭제할까요?" })).toBeVisible();
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(page.locator(".assistant-history-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "이 대화 삭제" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.locator("#assistant-history-empty")).toContainText("이전 대화가 없어요");
+  await expect(page.locator(".assistant-history-footer")).toBeHidden();
+});
+
 test("document assistant loads and runs the real embedding model", async ({ page }) => {
   test.skip(!process.env.DOXEN_TEST_RAG_MODEL, "requires model download");
   test.setTimeout(240000);
   await page.goto("./");
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
   await page.getByRole("textbox", { name: "문서에 질문하기" }).fill("Doxen");
   await page.getByRole("button", { name: "보내기" }).click();
   await expect(page.locator(".assistant-sources a").first()).toBeVisible({ timeout: 220000 });
@@ -27,6 +180,7 @@ test("document assistant falls back to local search when models cannot load", as
   await page.goto("./");
   await expect(page.locator("#assistant-toggle")).toHaveCSS("background-color", "rgb(234, 179, 8)");
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
   await expect(page.locator(".assistant-head")).toHaveCSS("background-color", "rgb(234, 179, 8)");
   await page.getByRole("textbox", { name: "문서에 질문하기" }).fill("Doxen");
   await page.getByRole("button", { name: "보내기" }).click();
@@ -41,6 +195,7 @@ test("document assistant falls back to local search when models cannot load", as
   ]);
   await page.reload();
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
   await expect(page.locator(".assistant-message.user").first()).toHaveText("Doxen");
   await expect(page.locator(".assistant-message.bot").first()).toHaveText(answer);
   await expect(page.locator(".assistant-sources a")).toHaveCount(0);
@@ -48,15 +203,19 @@ test("document assistant falls back to local search when models cannot load", as
   await expect(page.locator(".assistant-message")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
   await expect(page.locator(".assistant-message")).toHaveCount(0);
   const otherTab = await page.context().newPage();
   await otherTab.goto("./");
   await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
-  await otherTab.getByLabel("이전 대화").selectOption({ label: "Doxen" });
+  await otherTab.getByRole("button", { name: "대화", exact: true }).click();
+  await otherTab.getByRole("button", { name: "이전 대화" }).click();
+  await otherTab.locator(".assistant-history-card").getByRole("button", { name: /Doxen/ }).click();
   await expect(otherTab.locator(".assistant-message.user")).toHaveCount(2);
   await expect(otherTab.locator(".assistant-message.bot").first()).toHaveText(answer);
   await otherTab.reload();
   await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await otherTab.getByRole("button", { name: "대화", exact: true }).click();
   await expect(otherTab.locator(".assistant-message.user").first()).toHaveText("Doxen");
   await otherTab.close();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
@@ -69,6 +228,7 @@ test("document assistant preserves history from the previous tab storage", async
   });
   await page.goto("./");
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
+  await page.getByRole("button", { name: "대화", exact: true }).click();
   await expect(page.locator(".assistant-message.user")).toHaveText("기존 질문");
   await expect(page.locator(".assistant-message.bot")).toHaveText("기존 답변");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(`doxen-assistant:${location.pathname}`)));

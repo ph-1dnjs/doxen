@@ -1435,7 +1435,7 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 .comment-card-head time { margin-right: auto; font-size: 11px; white-space: nowrap; }
 .comment-card-head .comment-edit, .comment-card-head .comment-delete { flex: none; width: 28px; height: 28px; padding: 0; }
 /* 문서 도우미 */
-.assistant-toggle { position: fixed; right: 24px; bottom: 24px; z-index: 80; width: 60px; height: 60px; border: 0; border-radius: 50%; background: var(--accent, #009dff); color: white; box-shadow: 0 10px 24px #11182733; cursor: pointer; letter-spacing: 2px; }
+.assistant-toggle { position: fixed; right: 24px; bottom: 24px; z-index: 80; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, #009dff); color: white; box-shadow: 0 10px 24px #11182733; cursor: pointer; }
 .assistant-panel { position: fixed; right: 24px; bottom: 100px; z-index: 80; width: 380px; height: min(640px, calc(100dvh - 125px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: #f7f7f8; box-shadow: 0 24px 60px #11182733, 0 2px 8px #11182710; }
 .assistant-panel[hidden] { display: none; }
 .assistant-head { flex: none; display: flex; width: 100%; max-width: none; height: 68px; margin: 0; gap: 8px; align-items: center; padding: 16px 18px; background: var(--accent, #009dff); color: white; }
@@ -1445,12 +1445,123 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 .assistant-welcome, .assistant-message.bot { align-self: flex-start; max-width: 100%; padding: 12px 14px; background: white; border: 1px solid #ecedef; border-radius: 4px 14px 14px; color: #191919; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-welcome small { display: block; margin-top: 10px; color: #6b7280; font-size: 12px; }
 .assistant-message.user { align-self: flex-end; max-width: 85%; padding: 10px 12px; border-radius: 14px 4px 14px 14px; background: var(--accent, #009dff); color: white; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-message-new { animation: assistant-message-enter 220ms ease-out both; }
+  @keyframes assistant-message-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+}
 .assistant-sources { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #ecedef; }
 .assistant-sources a { color: var(--accent, #009dff); font-size: 12px; font-weight: 600; } .assistant-sources small { margin-bottom: 6px; color: #6b7280; font-size: 12px; line-height: 1.5; }
 .assistant-status { margin: 0; padding: 0 14px; color: #6b7280; font-size: 12px; }
-.assistant-form { flex: none; display: flex; gap: 8px; margin: 8px 12px 12px; padding: 6px 6px 6px 14px; border: 1px solid #e5e7eb; border-radius: 14px; background: white; }
+.assistant-form { position: relative; flex: none; display: flex; gap: 8px; margin: 8px 12px 12px; padding: 6px 6px 6px 12px; border: 1px solid #e5e7eb; border-radius: 14px; background: white; }
 .assistant-form:focus-within { border-color: var(--accent, #009dff); box-shadow: 0 0 0 3px var(--accent-soft, #e5f5ff); }
-.assistant-form input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; } .assistant-form button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--accent, #009dff); color: white; cursor: pointer; } .assistant-form button:disabled { opacity: .5; }
+.assistant-form input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; } .assistant-form button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, #009dff); color: white; cursor: pointer; } .assistant-form button:disabled { opacity: .5; }
 .assistant-bottom { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-top: 1px solid #ecedef; background: white; color: #6b7280; font-size: 12px; } .assistant-bottom button { border: 0; background: none; color: inherit; cursor: pointer; }
 .assistant-bottom select { flex: 1; min-width: 0; margin: 0 8px; color: inherit; font: inherit; }
 @media (max-width: 480px) { .assistant-panel { right: 12px; bottom: 88px; width: calc(100% - 24px); height: min(640px, calc(100dvh - 108px)); } .assistant-toggle { right: 16px; bottom: 16px; } }
+
+/* 문서 도우미 패널 */
+.assistant-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.assistant-view[hidden] { display: none; }
+.assistant-head { display: block; height: auto; padding: 20px 20px 52px; }
+.assistant-brand { display: flex; align-items: center; gap: 10px; }
+.assistant-brand-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: white; color: var(--accent, #009dff); }
+.assistant-brand strong { flex: 1; }
+.assistant-head p { margin: 22px 0 0; font-size: 22px; line-height: 1.4; font-weight: 700; }
+.assistant-head button, .assistant-toolbar button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
+.assistant-help-card { position: relative; margin: -32px 12px 0; padding: 16px; border-radius: 16px; background: white; box-shadow: 0 4px 16px #11182714; }
+.assistant-help-card > button { width: 100%; height: 46px; border: 0; border-radius: 12px; background: var(--accent, #009dff); color: white; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.assistant-help-card p { margin: 18px 0 8px; color: #374151; font-size: 13px; }
+.assistant-help-card small { color: #6b7280; font-size: 12px; line-height: 1.6; }
+.assistant-toolbar { flex: none; display: flex; align-items: center; height: 56px; padding: 0 8px 0 16px; border-bottom: 1px solid #ecedef; background: white; color: #6b7280; }
+.assistant-toolbar strong { flex: 1; color: #191919; font-size: 15px; }
+.assistant-toolbar button:hover, .assistant-history-footer button:hover { background: #f3f4f6; }
+.assistant-messages { gap: 10px; padding: 16px 14px 24px; mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+.assistant-welcome { max-width: 85%; }
+.assistant-status { overflow-wrap: anywhere; }
+.assistant-history-list { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; color: #6b7280; font-size: 13px; }
+.assistant-history-card { display: flex; margin-bottom: 8px; overflow: hidden; border: 1px solid #ecedef; border-radius: 12px; background: white; }
+.assistant-history-card > button { min-width: 0; padding: 12px 14px; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.assistant-history-card > button:first-child { flex: 1; }
+.assistant-history-card strong, .assistant-history-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-history-card strong { color: #191919; font-size: 14px; }
+.assistant-history-card small { margin-top: 3px; color: #6b7280; font-size: 12px; }
+.assistant-history-card .assistant-history-delete { color: #9ca3af; font-size: 20px; }
+.assistant-history-delete:hover { background: #fef2f2; color: #dc2626; }
+.assistant-history-footer { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: white; border-top: 1px solid #ecedef; color: #9ca3af; font-size: 11px; }
+.assistant-history-footer span { flex: 1; }
+.assistant-history-footer button { border: 0; border-radius: 6px; padding: 6px 8px; background: transparent; color: #6b7280; cursor: pointer; }
+.assistant-nav { flex: none; display: flex; height: 58px; border-top: 1px solid #ecedef; background: white; }
+.assistant-nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent; color: #9ca3af; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.assistant-nav button span { font-size: 20px; line-height: 20px; }
+.assistant-nav button[aria-current="page"] { color: var(--accent, #009dff); }
+.assistant-panel button:focus-visible { outline: 2px solid var(--accent, #009dff); outline-offset: -2px; }
+.assistant-brand-icon svg { width: 20px; height: 20px; }
+.assistant-help-card > button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.assistant-help-card > button svg, .assistant-nav svg, .assistant-history-delete svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.assistant-help-card > button svg { width: 16px; height: 16px; }
+.assistant-help-card p { margin: 18px 0 10px; color: #6b7280; font-size: 12px; font-weight: 600; }
+.assistant-tags, .assistant-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.assistant-tags button { height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--accent-soft, #e5f5ff); color: var(--accent, #009dff); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.assistant-question-card { display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 10px 12px 16px; padding: 14px 16px; border: 0; border-radius: 16px; background: white; color: var(--accent, #009dff); font: inherit; text-align: left; box-shadow: 0 1px 3px #1118270f; cursor: pointer; }
+.assistant-question-card strong { flex: 1; font-size: 14px; }
+.assistant-question-card span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent, #009dff); color: white; }
+.assistant-question-card span svg, .assistant-form button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.assistant-messages { flex: 1; }
+.assistant-welcome, .assistant-message.bot { position: relative; max-width: calc(100% - 36px); margin-left: 36px; }
+.assistant-welcome::before, .assistant-message.bot::before { content: '✦'; position: absolute; top: 0; left: -36px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent, #009dff); color: white; font-size: 14px; }
+.assistant-message.bot::before { background: #f3f4f6; color: #374151; }
+.assistant-chips { flex: none; max-height: 76px; overflow-y: auto; padding: 0 14px 8px 50px; gap: 6px; }
+.assistant-chips button { height: 30px; padding: 0 12px; border: 1px solid #e5e7eb; border-radius: 15px; background: white; color: #374151; font: inherit; font-size: 13px; cursor: pointer; }
+.assistant-history-heading { display: flex; align-items: baseline; gap: 8px; }
+.assistant-history-heading strong { flex: 1; min-width: 0; }
+.assistant-history-heading time { flex: none; color: #9ca3af; font-size: 11px; }
+.assistant-history-delete svg { width: 16px; height: 16px; }
+.assistant-confirm { position: fixed; inset: 0; width: min(320px, calc(100vw - 40px)); margin: auto; padding: 22px 20px 16px; border: 0; border-radius: 16px; color: #191919; background: white; box-shadow: 0 24px 60px #1118273d; }
+.assistant-confirm::backdrop { background: #11182773; }
+.assistant-confirm strong { font-size: 16px; }
+.assistant-confirm p { margin: 6px 0 0; color: #6b7280; font-size: 13px; }
+.assistant-confirm div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.assistant-confirm button { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #f3f4f6; color: #374151; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.assistant-confirm #assistant-confirm-delete { background: #dc2626; color: white; }
+
+.assistant-head button svg, .assistant-toolbar button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+
+/* 도우미 내부는 사이트 헤더의 레이아웃을 상속하지 않습니다. */
+.assistant-toolbar { position: relative; width: 100%; max-width: none; margin: 0; gap: 2px; }
+.assistant-toolbar button { flex: none; display: flex; align-items: center; justify-content: center; }
+#assistant-history-view .assistant-toolbar { padding-left: 8px; }
+#assistant-help { overflow-y: auto; }
+.assistant-messages > :first-child { margin-top: auto; }
+.assistant-chips { flex: none; max-height: none; overflow: visible; padding: 0 0 0 36px; }
+.assistant-chips[hidden] { display: none; }
+.assistant-welcome, .assistant-message.bot { max-width: min(280px, calc(100% - 36px)); padding: 10px 12px; }
+.assistant-welcome::before, .assistant-message.bot::before { content: ''; background: var(--accent, #009dff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 3C6.75 3 3 6.58 3 11c0 2.2.93 4.18 2.47 5.62-.12 1.3-.6 2.6-1.4 3.5-.2.23-.02.6.28.57 1.95-.2 3.5-.9 4.56-1.6A10.6 10.6 0 0 0 12 19c5.25 0 9-3.58 9-8s-3.75-8-9-8z'/%3E%3Ccircle cx='8.5' cy='11' r='1.15' fill='%23999'/%3E%3Ccircle cx='12' cy='11' r='1.15' fill='%23999'/%3E%3Ccircle cx='15.5' cy='11' r='1.15' fill='%23999'/%3E%3C/svg%3E") center / 16px 16px no-repeat; }
+.assistant-pending { position: relative; align-self: flex-start; width: min(280px, calc(100% - 36px)); margin-left: 36px; padding: 12px 14px; border: 1px solid #ecedef; border-radius: 4px 14px 14px; background: white; color: #191919; font-size: 13px; }
+.assistant-pending::before { content: ''; position: absolute; top: 0; left: -36px; width: 28px; height: 28px; border-radius: 8px; background: var(--accent, #009dff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 3C6.75 3 3 6.58 3 11c0 2.2.93 4.18 2.47 5.62-.12 1.3-.6 2.6-1.4 3.5-.2.23-.02.6.28.57 1.95-.2 3.5-.9 4.56-1.6A10.6 10.6 0 0 0 12 19c5.25 0 9-3.58 9-8s-3.75-8-9-8z'/%3E%3Ccircle cx='8.5' cy='11' r='1.15' fill='%23999'/%3E%3Ccircle cx='12' cy='11' r='1.15' fill='%23999'/%3E%3Ccircle cx='15.5' cy='11' r='1.15' fill='%23999'/%3E%3C/svg%3E") center / 16px 16px no-repeat; }
+.assistant-progress { height: 6px; margin: 10px 0 6px; overflow: hidden; border-radius: 3px; background: #f0f1f3; }
+.assistant-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent, #009dff); transition: width 180ms ease-out; }
+.assistant-progress.indeterminate span { width: 35%; }
+.assistant-progress-label, .assistant-pending small { color: #8792a3; font-size: 11px; }
+.assistant-pending small { display: block; margin-top: 8px; }
+.assistant-pending:has(.assistant-typing) { width: auto; }
+.assistant-typing { display: flex; gap: 5px; align-items: center; min-height: 18px; }
+.assistant-typing i { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
+.assistant-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-typing i { animation: assistant-typing 1s ease-in-out infinite; }
+  .assistant-typing i:nth-child(2) { animation-delay: 150ms; }
+  .assistant-typing i:nth-child(3) { animation-delay: 300ms; }
+  .assistant-progress.indeterminate span { animation: assistant-progress 1.2s ease-in-out infinite alternate; }
+  @keyframes assistant-typing { 0%, 60%, 100% { opacity: .45; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+  @keyframes assistant-progress { from { transform: translateX(0); } to { transform: translateX(185%); } }
+}
+.assistant-status:empty { display: none; }
+.assistant-form #assistant-scroll-bottom { position: absolute; bottom: calc(100% + 12px); left: 50%; width: 36px; height: 36px; transform: translate(-50%, 0); background: white; color: #191919; box-shadow: 0 2px 10px #11182733; opacity: 1; visibility: visible; transition: opacity 180ms ease, transform 180ms ease, visibility 0s; }
+.assistant-form #assistant-scroll-bottom[inert] { opacity: 0; visibility: hidden; transform: translate(-50%, 6px); transition: opacity 180ms ease, transform 180ms ease, visibility 0s 180ms; }
+@media (prefers-reduced-motion: reduce) { .assistant-form #assistant-scroll-bottom, .assistant-form #assistant-scroll-bottom[inert] { transition: none; } }
+.assistant-history-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.assistant-history-empty[hidden], .assistant-history-footer[hidden] { display: none; }
+.assistant-history-empty-icon { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 16px; border-radius: 50%; background: var(--accent-soft, #e5f5ff); color: var(--accent, #009dff); }
+.assistant-history-empty-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.assistant-history-empty strong { color: #191919; font-size: 16px; }
+.assistant-history-empty p { margin: 6px 0 0; color: #6b7280; font-size: 13px; line-height: 1.6; }

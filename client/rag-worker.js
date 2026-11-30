@@ -55,7 +55,7 @@ async function pruneVectors(keys) {
     });
   } catch { /* Cache is optional. */ }
 }
-const status = (message) => postMessage({ type: "status", message });
+const status = (message, details = {}) => postMessage({ type: "status", message, ...details });
 
 async function embed(text) {
   if (!embedder) embedder = await pipeline("feature-extraction", "Xenova/multilingual-e5-small", { dtype: "q8" });
@@ -88,7 +88,7 @@ async function buildSnapshot(site) {
   if (!chunks.length) { status("인덱스 준비 완료: 검색할 문서가 없습니다."); return next; }
   if (remote) {
     try {
-      status("공유 문서 인덱스를 불러오고 있습니다.");
+      status("공유 문서 인덱스를 불러오고 있습니다.", { phase: "preparing" });
       next.vectors = await publishedVectors(chunks, version);
       status(`인덱스 준비 완료: ${chunks.length}개 (공유 인덱스).`);
       log("index", { version, chunks: chunks.length, shared: true });
@@ -97,14 +97,14 @@ async function buildSnapshot(site) {
   }
   let embedded = 0;
   try {
-    status(`인덱스 준비 중: 0/${chunks.length}개 (0%). 준비가 끝나면 질문을 처리합니다.`);
+    status(`인덱스 준비 중: 0/${chunks.length}개 (0%). 준비가 끝나면 질문을 처리합니다.`, { phase: "preparing", done: 0, total: chunks.length });
     next.vectors = await prepareVectorIndex(chunks, {
       keyFor: vectorKey,
       read: async (key) => vectorCache.get(key) || await cachedVector(key),
       write: async (key, vector) => { vectorCache.set(key, vector); await cachedVector(key, vector); },
       embed: (text) => { embedded++; return embed(text); },
       prune: pruneVectors,
-      progress: (done, total) => status(`인덱스 준비 중: ${done}/${total}개 (${Math.floor(done * 100 / total)}%). 준비가 끝나면 질문을 처리합니다.`),
+      progress: (done, total) => status(`인덱스 준비 중: ${done}/${total}개 (${Math.floor(done * 100 / total)}%). 준비가 끝나면 질문을 처리합니다.`, { phase: "preparing", done, total }),
     });
     status(`인덱스 준비 완료: ${chunks.length}/${chunks.length}개 (100%, ${((performance.now() - started) / 1000).toFixed(1)}초).`);
   } catch { embedder = undefined; next.vectors = undefined; status("의미 검색 인덱스를 준비하지 못해 키워드 검색을 사용합니다."); }
@@ -142,15 +142,15 @@ class StageError extends Error {
   constructor(stage, detail, message) { super(message || failureMessages[stage] || failureMessages.generation); this.stage = stage; this.detail = detail; }
 }
 
-async function askServer(current, question, sources) {
+async function askServer(current, question, sources, signal) {
   status("문서를 바탕으로 답변을 작성하고 있습니다.");
   let response;
   try {
     response = await fetch(new URL("./__doxen/assistant", self.location.href), {
-      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, signal,
       body: JSON.stringify({ question, version: current.version, sources: sources.map((source) => source.id) }),
     });
-  } catch { throw new StageError("network"); }
+  } catch (error) { if (signal.aborted) throw error; throw new StageError("network"); }
   const text = await response.text();
   let data;
   try { data = JSON.parse(text); } catch { data = null; }
@@ -188,7 +188,7 @@ async function askLocal(question, sources) {
   return { ...checked, timings: { generationMs, verificationMs: performance.now() - verificationStarted } };
 }
 
-async function answerQuestion(current, question) {
+async function answerQuestion(current, question, signal) {
   const started = performance.now();
   if (!current.chunks.length) throw new StageError("no_match", undefined, "검색할 문서가 없습니다.");
   const found = await search(current, question);
@@ -212,7 +212,8 @@ async function answerQuestion(current, question) {
       dropped: found.expanded.filter((source) => !sources.includes(source)).map((source) => source.href) });
     if (!sources.length) throw new StageError("context", { reason: "token_limit" });
     const searchMs = Math.round(performance.now() - started);
-    const result = current.remote ? await askServer(current, question, sources) : await askLocal(question, sources);
+    signal.throwIfAborted();
+    const result = current.remote ? await askServer(current, question, sources, signal) : await askLocal(question, sources);
     log("answer", { requestId: result.requestId, answer: result.answer, claims: result.claims, sources: result.sources.map(({ number, id, href, evidence }) => ({ number, id: id?.slice(0, 12), href, evidence })) });
     return { type: "result", sources: result.sources, semanticError: found.semanticError,
       answer: result.answer + (sources.length < found.expanded.length ? "\n일부 관련 문서는 입력 길이 제한으로 제외되어 추가 확인이 필요합니다." : ""),
@@ -234,11 +235,13 @@ async function refreshSnapshot(current) {
   return buildSnapshot(site);
 }
 
-async function handleQuestion(question) {
+async function handleQuestion(question, signal) {
   try {
     const current = await snapshot;
+    signal.throwIfAborted();
+    status("답변을 준비하고 있습니다.", { phase: "answering" });
     let result;
-    try { result = await answerQuestion(current, question); }
+    try { result = await answerQuestion(current, question, signal); }
     catch (error) {
       if (error.stage !== "version" || error.detail?.reason === "old_client") throw error;
       let next;
@@ -246,11 +249,13 @@ async function handleQuestion(question) {
       catch (cause) { throw new StageError("version", { ...error.detail, refresh: String(cause?.message || cause) }); }
       if (!next) throw new StageError("context", { ...error.detail, reason: "unchanged_index" });
       snapshot = Promise.resolve(next);
-      result = await answerQuestion(next, question);
+      status("답변을 준비하고 있습니다.", { phase: "answering" });
+      result = await answerQuestion(next, question, signal);
       result.refreshed = true;
     }
     postMessage(result);
   } catch (error) {
+    if (signal.aborted) return;
     const stage = error.stage || "search";
     log("failed", { stage, question, ...(error.stage ? error.detail : { error: String(error?.stack || error) }) });
     postMessage(error.stage ? { type: "result", sources: [], answer: error.message, stage, semanticError: error.semanticError }
@@ -259,7 +264,9 @@ async function handleQuestion(question) {
 }
 
 let queue = Promise.resolve();
+let questionController;
 self.onmessage = ({ data }) => {
   if (data.type === "init") { snapshot = buildSnapshot(data.site); snapshot.catch(() => {}); }
-  else if (data.type === "ask") queue = queue.then(() => handleQuestion(data.question));
+  else if (data.type === "ask") { questionController = new AbortController(); const signal = questionController.signal; queue = queue.then(() => handleQuestion(data.question, signal)); }
+  else if (data.type === "cancel") { questionController?.abort(); postMessage({ type: "cancelled" }); }
 };

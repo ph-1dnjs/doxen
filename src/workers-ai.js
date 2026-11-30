@@ -23,9 +23,11 @@ export const isQuotaError = (error) => Number(error?.code) === 3036 || /\b3036\b
 
 // max_tokens also covers the reasoning of this model, so it must leave room for
 // the answer itself. An empty result is retried once.
-export async function runAi(ai, messages, options, onEmpty) {
+export async function runAi(ai, messages, options, onEmpty, signal) {
   for (let attempt = 0; ; attempt++) {
-    const result = readAiResult(await ai.run(model, { messages, ...options }));
+    signal?.throwIfAborted();
+    const result = readAiResult(await ai.run(model, { messages, ...options }, { signal }));
+    signal?.throwIfAborted();
     if (result.text || attempt) return result;
     onEmpty?.(result);
   }

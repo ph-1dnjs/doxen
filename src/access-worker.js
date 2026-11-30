@@ -63,6 +63,7 @@ export function accessWorker(access, keys = createRemoteJWKSet(
         };
         const started = performance.now();
         const selected = await Promise.all(data.sources.map((id) => asset(id)));
+        if (request.signal.aborted) return new Response(null, { status: 499, headers });
         const missing = data.sources.filter((id, i) => selected[i]?.id !== id || typeof selected[i].text !== "string");
         if (missing.length) {
           const current = (await asset("version"))?.version;
@@ -77,7 +78,7 @@ export function accessWorker(access, keys = createRemoteJWKSet(
           const generated = await runAi(env.AI, [
             { role: "system", content: answerSystemPrompt },
             { role: "user", content: `참고 자료:\n${formatContext(selected)}\n\n질문: ${data.question}` },
-          ], { max_tokens: 3000, temperature: 0.1, seed: 1 }, (result) => log("generation_retry", { shape: result.shape, finish: result.finish }));
+          ], { max_tokens: 3000, temperature: 0.1, seed: 1 }, (result) => log("generation_retry", { shape: result.shape, finish: result.finish }), request.signal);
           const generationMs = performance.now() - generationStarted;
           Object.assign(diagnostics, { shape: generated.shape, finish: generated.finish, answerLength: generated.text.length });
           if (!generated.text) return fail("generation", 502, diagnostics);
@@ -87,10 +88,10 @@ export function accessWorker(access, keys = createRemoteJWKSet(
               const result = await runAi(env.AI, [
                 { role: "system", content: verificationPrompt },
                 { role: "user", content: formatVerification(claim, sources) },
-              ], { max_tokens: 2000, temperature: 0, seed: 1 });
+              ], { max_tokens: 2000, temperature: 0, seed: 1 }, undefined, request.signal);
               return parseVerification(result.text);
             } catch (error) {
-              if (isQuotaError(error)) error.fatal = true;
+              if (isQuotaError(error) || request.signal.aborted) error.fatal = true;
               throw error;
             }
           }, { parallel: true });
@@ -101,6 +102,7 @@ export function accessWorker(access, keys = createRemoteJWKSet(
           return Response.json({ answer: checked.answer, requestId, claims, timings,
             evidence: checked.sources.map(({ number, id, evidence }) => ({ number, id, evidence })) }, { headers });
         } catch (error) {
+          if (request.signal.aborted) return new Response(null, { status: 499, headers });
           if (isQuotaError(error)) return fail("quota", 429, diagnostics);
           return fail("generation", 503, { ...diagnostics, error: String(error?.name || "Error"), code: Number(error?.code) || undefined });
         }

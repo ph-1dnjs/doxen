@@ -101,6 +101,7 @@ export async function deploy(config, options) {
       name: settings.project,
       pages_build_output_dir: out,
       compatibility_date: "2026-10-08",
+      compatibility_flags: ["enable_request_signal"],
       ...(settings.workersAiFree ? { ai: { binding: "AI" } } : {}),
       ...(settings.comments ? { d1_databases: [{ binding: "COMMENTS_DB", database_name: settings.comments.databaseName, database_id: settings.comments.databaseId }] } : {}),
     }));

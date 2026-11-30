@@ -84,6 +84,20 @@ test("Workers AI endpoint requires Access and reports the failing stage", async 
   const limited = await send(body);
   assert.equal(limited.status, 429);
   assert.match(await limited.text(), /무료 사용량/);
+  const controller = new AbortController();
+  let started;
+  const running = new Promise((resolve) => { started = resolve; });
+  let cancelledCalls = 0;
+  env.AI.run = async (_model, _input, options) => {
+    cancelledCalls++;
+    started();
+    return new Promise((resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true }));
+  };
+  const cancelled = worker.fetch(new Request(url, { method: "POST", headers, body, signal: controller.signal }), env);
+  await running;
+  controller.abort();
+  assert.equal((await cancelled).status, 499);
+  assert.equal(cancelledCalls, 1);
 });
 
 test("Workers AI results are read in every known shape and never from reasoning", () => {
