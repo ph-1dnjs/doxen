@@ -218,8 +218,10 @@ body.is-wide-view .toc.is-overlay-open #toc { overscroll-behavior: contain; }
   top: var(--site-header-height);
   height: calc(100dvh - var(--site-header-height));
   overflow: auto;
+  scrollbar-width: none;
   padding: 34px 14px 30px 0;
 }
+.sidebar::-webkit-scrollbar { display: none; }
 .eyebrow {
   font-size: 14px;
   color: #8a9098;
