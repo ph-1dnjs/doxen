@@ -27,7 +27,78 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   const actions = document.querySelector(".document-actions[open]");
-  if (event.key === "Escape" && actions) { actions.open = false; actions.querySelector("summary").focus(); }
+  if (event.key === "Escape" && actions && !wideNav) { actions.open = false; actions.querySelector("summary").focus(); }
+});
+
+let wideNav;
+let wideNavPinned = false;
+let wideNavTimer;
+function closeWideNav() {
+  clearTimeout(wideNavTimer);
+  if (!wideNav) return;
+  wideNav.panel.classList.remove("is-overlay-open");
+  wideNav.button.setAttribute("aria-expanded", "false");
+  wideNav = undefined;
+  wideNavPinned = false;
+}
+for (const edge of document.querySelectorAll(".wide-nav-edge")) {
+  const button = edge.querySelector("button");
+  const panel = document.getElementById(button.getAttribute("aria-controls"));
+  const navigation = { edge, button, panel };
+  const contains = (node) => edge.contains(node) || panel.contains(node);
+  const open = (pinned) => {
+    closeWideNav();
+    wideNav = navigation;
+    wideNavPinned = pinned;
+    panel.classList.add("is-overlay-open");
+    button.setAttribute("aria-expanded", "true");
+  };
+  edge.addEventListener("pointerenter", (event) => {
+    if (event.pointerType !== "mouse") return;
+    clearTimeout(wideNavTimer);
+    if (wideNav !== navigation && !wideNavPinned) {
+      wideNavTimer = setTimeout(() => open(false), 180);
+    }
+  });
+  panel.addEventListener("pointerenter", () => {
+    if (wideNav === navigation) clearTimeout(wideNavTimer);
+  });
+  for (const element of [edge, panel]) {
+    element.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "mouse" || contains(event.relatedTarget)) return;
+      clearTimeout(wideNavTimer);
+      if (wideNav === navigation && !wideNavPinned) {
+        wideNavTimer = setTimeout(() => {
+          if (!contains(document.activeElement)) closeWideNav();
+        }, 250);
+      }
+    });
+  }
+  button.addEventListener("keydown", (event) => {
+    if ((event.key !== "Enter" && event.key !== " ") || event.repeat) return;
+    event.preventDefault();
+    if (wideNav === navigation && wideNavPinned) closeWideNav();
+    else {
+      open(true);
+      panel.querySelector("a")?.focus({ preventScroll: true });
+    }
+  });
+  panel.addEventListener("click", (event) => {
+    if (wideNav === navigation && event.target.closest("a") &&
+        !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      closeWideNav();
+      $("#content").focus({ preventScroll: true });
+    }
+  });
+}
+document.addEventListener("click", (event) => {
+  if (wideNav && !wideNav.edge.contains(event.target) && !wideNav.panel.contains(event.target)) closeWideNav();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !wideNav || $("dialog[open]")) return;
+  const { button } = wideNav;
+  closeWideNav();
+  button.focus({ preventScroll: true });
 });
 
 function toggleWideView(control) {
@@ -40,6 +111,7 @@ function toggleWideView(control) {
   });
   const top = anchor ? anchor.getBoundingClientRect().top : 0;
   const enabled = document.body.classList.toggle("is-wide-view");
+  if (!enabled) closeWideNav();
   control.setAttribute("aria-checked", String(enabled));
   window.scrollTo({
     top: anchor ? window.scrollY + anchor.getBoundingClientRect().top - top : scrollTop,
@@ -631,6 +703,8 @@ async function renderSpreadsheet(doc) {
 }
 
 function render() {
+  closeWideNav();
+  $(".wide-nav-right").hidden = true;
   document.body.classList.remove('has-comments', 'comment-card-open');
   $('#article').commentLaneObserver?.disconnect();
   $('#article').commentDismissController?.abort();
@@ -660,7 +734,7 @@ function render() {
     (doc) => doc.tab === activeTab && doc.path.startsWith(folderPath),
   );
   $("#article").dataset.commentDocument = "";
-  if (!current || current.spreadsheet || current.apiReference)
+  if ((!current && !isFolder) || current?.spreadsheet || current?.apiReference)
     document.body.classList.remove("is-wide-view");
   document.body.classList.toggle("is-spreadsheet", Boolean(current?.spreadsheet));
   document.body.classList.remove("sheet-fullscreen");
@@ -783,6 +857,7 @@ function render() {
     $("#toc").append(link);
   }
   $(".toc").hidden = !$("#toc").children.length;
+  $(".wide-nav-right").hidden = $(".toc").hidden;
   $('#compact-toc-links').replaceChildren(...[...$('#toc').children].map((link) => link.cloneNode(true)));
   requestAnimationFrame(updateTocFades);
   $('.compact-toc').hidden = !$('#toc').children.length;

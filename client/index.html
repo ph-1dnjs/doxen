@@ -23,7 +23,10 @@
     <nav id="tabs" aria-label="문서 탭"></nav>
     </div>
     <div class="layout">
-      <aside class="sidebar">
+      <div class="wide-nav-edge wide-nav-left">
+        <button type="button" aria-label="문서 목록" aria-expanded="false" aria-controls="document-sidebar"></button>
+      </div>
+      <aside class="sidebar" id="document-sidebar">
         <div class="eyebrow"></div>
         <nav id="documents" aria-label="문서 목록"></nav>
         <div class="powered">Made with <strong>Doxen</strong></div>
@@ -37,7 +40,10 @@
         <article id="article"></article>
         <nav id="pagination" aria-label="이전 다음 문서"></nav>
       </main>
-      <aside class="toc">
+      <div class="wide-nav-edge wide-nav-right" hidden>
+        <button type="button" aria-label="목차" aria-expanded="false" aria-controls="document-toc"></button>
+      </div>
+      <aside class="toc" id="document-toc">
         <div class="eyebrow">이 페이지에서</div>
         <div class="toc-frame"><nav id="toc" aria-label="목차"></nav></div>
       </aside>
