@@ -621,6 +621,60 @@ test("wide view hides both side panels and keeps the reading position when toggl
   expect((await heading.boundingBox()).y).toBeCloseTo(initial.y, 0);
 });
 
+test("wide view opens navigation at the edges without moving the document", async ({ page }) => {
+  await page.setViewportSize({ width: 1512, height: 850 });
+  await page.goto("./#/guide%2F03-section-template");
+  await page.getByLabel("문서 액션 더보기").click();
+  await page.getByRole("switch", { name: "전체 너비" }).click();
+  const sidebar = page.locator("#document-sidebar");
+  const toc = page.locator("#document-toc");
+  const documents = page.getByRole("button", { name: "문서 목록", exact: true });
+  const contents = page.getByRole("button", { name: "목차", exact: true });
+  const table = page.locator("article table").first();
+  await table.waitFor();
+  await page.evaluate(() => window.scrollTo(0, 250));
+  const readingPosition = () => table.evaluate((node) => ({
+    scroll: window.scrollY,
+    width: node.getBoundingClientRect().width,
+    contentWidth: document.querySelector("main").getBoundingClientRect().width,
+  }));
+  const initial = await readingPosition();
+  expect(initial.scroll).toBeGreaterThan(0);
+  const handle = await documents.boundingBox();
+  const arrowPoint = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await page.mouse.move(arrowPoint.x, arrowPoint.y);
+  await expect(sidebar).toBeVisible();
+  expect(await sidebar.evaluate((panel, { x, y }) =>
+    panel.contains(document.elementFromPoint(x, y)), arrowPoint)).toBe(true);
+  await sidebar.hover();
+  await expect(documents).toHaveAttribute("aria-expanded", "true");
+  expect(await readingPosition()).toEqual(initial);
+  await page.mouse.move(700, 400);
+  await expect(sidebar).toBeHidden();
+  await page.mouse.move(1510, 400);
+  await expect(toc).toBeVisible();
+  expect(await readingPosition()).toEqual(initial);
+  await page.keyboard.press("Escape");
+  await expect(toc).toBeHidden();
+  await expect(contents).toBeFocused();
+  expect(await readingPosition()).toEqual(initial);
+
+  await page.keyboard.press("Enter");
+  await toc.getByRole("link", { name: "2. 검색 실행" }).click();
+  await expect(toc).toBeHidden();
+  await expect(page).toHaveURL(/03-section-template\//);
+  await expect(page.locator("body")).toHaveClass(/is-wide-view/);
+
+  await documents.press("Enter");
+  await page.locator("#article").click({ position: { x: 400, y: 170 } });
+  await expect(sidebar).toBeHidden();
+  await documents.press("Enter");
+  await sidebar.locator('a[href$="01-introduction"]').click();
+  await expect(page).toHaveURL(/01-introduction$/);
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator("body")).toHaveClass(/is-wide-view/);
+});
+
 test("Markdown tables wrap to fit and only scroll when their columns cannot fit", async ({ page }) => {
   const description = "최근 연동 실패 건수를 집계하고 전체 오류 목록을 표시합니다. ".repeat(4).trim();
   const wideRow = (cell) => `| ${Array(12).fill(cell).join(" | ")} |`;
