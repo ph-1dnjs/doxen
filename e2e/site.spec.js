@@ -588,12 +588,12 @@ test("table searches are automatic and keep filters independent", async ({ page 
   await expect(page.locator("[data-table-search]")).toHaveCount(0);
 });
 
-test("wide view hides both side panels and keeps the reading position when toggled", async ({ page }) => {
-  await page.setViewportSize({ width: 1512, height: 850 });
+test("wide view expands the article and keeps side panels on large screens", async ({ page }) => {
+  await page.setViewportSize({ width: 2200, height: 850 });
   await page.goto("./#/guide%2F03-section-template");
   const article = page.locator("#article");
   const heading = article.getByRole("heading", { name: "2. 검색 실행" });
-  const toggle = page.getByRole("switch", { name: "전체 너비" });
+  const toggle = page.getByRole("switch", { name: "화면 너비에 맞추기" });
   await expect(heading).toBeVisible();
   await page.getByLabel("문서 액션 더보기").click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -603,13 +603,17 @@ test("wide view hides both side panels and keeps the reading position when toggl
   });
   const initial = await heading.boundingBox();
   const width = (await article.boundingBox()).width;
+  const headerBounds = await page.locator(".site-header > header").boundingBox();
+  const tabBounds = await page.locator(".tab-bar").boundingBox();
 
   await page.keyboard.press("Space");
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect(page.locator(".document-actions")).toHaveAttribute("open", "");
-  await expect(page.locator(".sidebar")).toBeHidden();
-  await expect(page.locator(".toc")).toBeHidden();
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await expect(page.locator(".toc")).toBeVisible();
   expect((await article.boundingBox()).width).toBeGreaterThan(width);
+  expect(await page.locator(".site-header > header").boundingBox()).toEqual(headerBounds);
+  expect(await page.locator(".tab-bar").boundingBox()).toEqual(tabBounds);
   expect((await heading.boundingBox()).y).toBeCloseTo(initial.y, 0);
 
   await page.keyboard.press("Space");
@@ -621,11 +625,47 @@ test("wide view hides both side panels and keeps the reading position when toggl
   expect((await heading.boundingBox()).y).toBeCloseTo(initial.y, 0);
 });
 
-test("wide view opens navigation at the edges without moving the document", async ({ page }) => {
-  await page.setViewportSize({ width: 1512, height: 850 });
+test("wide view folds panels at the width boundary and preserves the reading anchor", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 2200, height: 850 });
   await page.goto("./#/guide%2F03-section-template");
   await page.getByLabel("문서 액션 더보기").click();
-  await page.getByRole("switch", { name: "전체 너비" }).click();
+  await page.getByRole("switch", { name: "화면 너비에 맞추기" }).click();
+  const heading = page.getByRole("heading", { name: "2. 검색 실행" });
+  await heading.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 150));
+  await page.waitForTimeout(50);
+  const initial = (await heading.boundingBox()).y;
+  for (const width of [1951, 1952, 1440, 1100, 2200]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(page.locator("body")).toHaveClass(width < 1952 ? /is-wide-collapsed/ : /is-wide-view(?!.*is-wide-collapsed)/);
+    if (width < 1952) {
+      await expect(page.locator("#document-sidebar")).toBeHidden();
+      await expect(page.locator("#document-toc")).toBeHidden();
+    } else {
+      await expect(page.locator("#document-sidebar")).toBeVisible();
+      await expect(page.locator("#document-toc")).toBeVisible();
+    }
+    const articleBounds = await page.locator("#article").boundingBox();
+    expect(articleBounds.width).toBeCloseTo(Math.min(1280, width - 48), 0);
+    expect(articleBounds.x + articleBounds.width / 2).toBeCloseTo(width / 2, 0);
+    const header = await page.locator(".site-header > header").evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const css = getComputedStyle(node);
+      return { left: box.left + parseFloat(css.paddingLeft), right: box.right - parseFloat(css.paddingRight) };
+    });
+    expect(articleBounds.x).toBeCloseTo(header.left, 0);
+    expect(articleBounds.x + articleBounds.width).toBeCloseTo(header.right, 0);
+    expect((await heading.boundingBox()).y).toBeCloseTo(initial, 0);
+  }
+});
+
+test("wide view opens navigation at the edges without moving the document", async ({ page }) => {
+  page.setDefaultTimeout(5000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await page.goto("./#/guide%2F03-section-template");
+  await page.getByLabel("문서 액션 더보기").click();
+  await page.getByRole("switch", { name: "화면 너비에 맞추기" }).click();
   const sidebar = page.locator("#document-sidebar");
   const toc = page.locator("#document-toc");
   const documents = page.getByRole("button", { name: "문서 목록", exact: true });
@@ -640,18 +680,19 @@ test("wide view opens navigation at the edges without moving the document", asyn
   }));
   const initial = await readingPosition();
   expect(initial.scroll).toBeGreaterThan(0);
-  const handle = await documents.boundingBox();
-  const arrowPoint = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-  await page.mouse.move(arrowPoint.x, arrowPoint.y);
+  await documents.hover();
+  await expect(sidebar).toBeHidden();
+  await documents.click();
   await expect(sidebar).toBeVisible();
-  expect(await sidebar.evaluate((panel, { x, y }) =>
-    panel.contains(document.elementFromPoint(x, y)), arrowPoint)).toBe(true);
-  await sidebar.hover();
+
+  await page.mouse.move(150, 250);
   await expect(documents).toHaveAttribute("aria-expanded", "true");
   expect(await readingPosition()).toEqual(initial);
   await page.mouse.move(700, 400);
+  await expect(sidebar).toBeVisible();
+  await page.locator(".wide-nav-backdrop").click({ position: { x: 700, y: 400 } });
   await expect(sidebar).toBeHidden();
-  await page.mouse.move(1510, 400);
+  await contents.hover();
   await expect(toc).toBeVisible();
   expect(await readingPosition()).toEqual(initial);
   await page.keyboard.press("Escape");
@@ -660,19 +701,57 @@ test("wide view opens navigation at the edges without moving the document", asyn
   expect(await readingPosition()).toEqual(initial);
 
   await page.keyboard.press("Enter");
-  await toc.getByRole("link", { name: "2. 검색 실행" }).click();
+  await expect(toc).toBeVisible();
+  // Keyboard-opened navigation must survive the mouse-leave close delay.
+  await page.mouse.move(700, 400);
+  await page.waitForTimeout(350);
+  await expect(toc).toBeVisible();
+  const sectionLink = toc.getByRole("link", { name: "2. 검색 실행" });
+  await sectionLink.focus();
+  await sectionLink.press("Enter");
   await expect(toc).toBeHidden();
   await expect(page).toHaveURL(/03-section-template\//);
   await expect(page.locator("body")).toHaveClass(/is-wide-view/);
 
   await documents.press("Enter");
-  await page.locator("#article").click({ position: { x: 400, y: 170 } });
+  await expect(page.locator(".wide-nav-backdrop")).toBeVisible();
+  await page.locator(".wide-nav-backdrop").click({ position: { x: 700, y: 170 } });
   await expect(sidebar).toBeHidden();
   await documents.press("Enter");
   await sidebar.locator('a[href$="01-introduction"]').click();
   await expect(page).toHaveURL(/01-introduction$/);
   await expect(sidebar).toBeHidden();
   await expect(page.locator("body")).toHaveClass(/is-wide-view/);
+});
+
+test("reading section follows anchor navigation, scrolling and the document end", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const toc = ["first", "second", "last"].map((id, index) => ({ id, anchor: id, title: `Section ${index + 1}`, level: 2 }));
+  await page.route("**/site.json", (route) => route.fulfill({ json: {
+    title: "Reading guide", tabs: [{ slug: "guide", title: "Guide" }],
+    documents: [{ id: "guide/reading", tab: "guide", path: "reading.md", title: "Reading guide", toc, sections: [],
+      html: '<h1>Reading guide</h1>' + toc.map(({ id, title }, index) => `<h2 id="${id}">${title}</h2><p style="height:${index === 2 ? 60 : 700}px">Section content</p>`).join("") }],
+  } }));
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await page.goto("./#/guide%2Freading");
+  const current = page.locator('#toc a[aria-current="location"]');
+  await expect(current).toHaveText("Section 1");
+  await page.locator("#toc a").nth(1).click();
+  await expect(current).toHaveText("Section 2");
+  await page.getByLabel("문서 액션 더보기").click();
+  await page.getByRole("switch", { name: "화면 너비에 맞추기" }).click();
+  await page.mouse.click(700, 110);
+  await page.getByRole("button", { name: "목차", exact: true }).hover();
+  await expect(current).toHaveText("Section 2");
+  await expect(page.locator(".mini-toc-lines i").nth(1)).toHaveClass(/is-current-section/);
+  await page.locator("#toc a").last().click();
+  await expect(current).toHaveText("Section 3");
+  await expect(page.locator(".mini-toc-lines i").last()).toHaveClass(/is-current-section/);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(current).toHaveText("Section 1");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(current).toHaveText("Section 3");
+  await expect(page.getByText(/\d+% 읽음/)).toHaveCount(0);
 });
 
 test("Markdown tables wrap to fit and only scroll when their columns cannot fit", async ({ page }) => {
@@ -857,7 +936,7 @@ test('table cell comments stay usable without adding horizontal overflow', async
   await page.goto('./#/guide%2Ftest');
   const table = page.locator('.table-scroll');
   const overflow = () => table.evaluate((element) => element.scrollWidth - element.clientWidth);
-  const trigger = table.getByRole('button', { name: '댓글 1개 더보기' });
+  const trigger = table.getByRole('button', { name: /댓글 \d+개 더보기/ });
   await expect(trigger).toBeVisible();
   await expect.poll(overflow).toBe(0);
   await trigger.click();
@@ -870,6 +949,20 @@ test('table cell comments stay usable without adding horizontal overflow', async
   await panel.getByRole('button', { name: '댓글 등록' }).click();
   await expect(panel.getByText('새 셀 댓글')).toBeInViewport();
   expect(await overflow()).toBe(0);
+  await page.getByLabel("문서 액션 더보기").click();
+  await page.getByRole("switch", { name: "화면 너비에 맞추기" }).click();
+  await page.keyboard.press("Escape");
+  for (const width of [1800, 2200, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator("body")).toHaveClass(/has-comments/);
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    const bounds = await panel.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(await overflow()).toBe(0);
+    await page.keyboard.press("Escape");
+  }
 });
 
 test('comment panels open beside the document and stay within the viewport', async ({ page }) => {
@@ -998,6 +1091,29 @@ test('comment link opens the correct document and comment', async ({ page }) => 
   await expect(target).toContainText('찾는 댓글');
   await expect(page.locator('[data-comment-id="other"]')).toBeHidden();
   await expect(page.locator('textarea:focus')).toHaveCount(0);
+});
+
+test("GitHub menu opens the last file diff and falls back to the repository", async ({ page }) => {
+  const diffUrl = `https://github.com/example/docs/commit/${"a".repeat(40)}#diff-${"b".repeat(64)}`;
+  await page.route("**/site.json", (route) => route.fulfill({ json: {
+    title: "문서", repository: "https://github.com/example/docs", tabs: [{ slug: "guide", title: "가이드" }],
+    documents: ["one", "two"].map((id) => ({
+      id: `guide/${id}`, tab: "guide", path: `${id}.md`, title: id, html: `<h1>${id}</h1>`, toc: [], sections: [],
+      modified: { date: "2026-01-02T00:00:00Z", author: "작성자", ...(id === "one" ? { diffUrl } : {}) },
+    })),
+  } }));
+  await page.goto("./#/guide%2Fone");
+  const metadata = page.locator(".document-modified");
+  await expect(metadata.getByRole("link")).toHaveCount(0);
+  await page.getByLabel("문서 액션 더보기").click();
+  const link = page.getByRole("link", { name: "GitHub 저장소 바로가기" });
+  await expect(metadata).toContainText("작성자");
+  await expect(link).toHaveAttribute("href", diffUrl);
+  await expect(link).toHaveAttribute("target", "_blank");
+  await page.goto("./#/guide%2Ftwo");
+  await expect(metadata).toContainText("작성자");
+  await page.getByLabel("문서 액션 더보기").click();
+  await expect(link).toHaveAttribute("href", "https://github.com/example/docs");
 });
 
 test("search filters by a tab tag and Backspace removes it", async ({ page }) => {
@@ -1159,11 +1275,12 @@ test('document actions show icons, share the page and close outside', async ({ p
   await page.route('**/site.json', async (route) => {
     const response = await route.fetch();
     const data = await response.json(); data.repository = 'https://github.com/example/docs';
+    for (const doc of data.documents) if (doc.modified) delete doc.modified.diffUrl;
     await route.fulfill({ json: data });
   });
   await page.goto('./#/guide%2F01-introduction');
   const actions = page.locator('.document-actions');
-  const rightOffset = await actions.evaluate((node) => node.closest('.document-title').getBoundingClientRect().right - node.getBoundingClientRect().right);
+  const rightOffset = await actions.evaluate((node) => node.closest('.tab-bar').getBoundingClientRect().right - node.getBoundingClientRect().right);
   expect(Math.abs(rightOffset)).toBeLessThan(1);
   await page.getByLabel('문서 액션 더보기').click();
   await expect(page.getByRole('button', { name: '댓글 모두 보기' })).toBeVisible();
@@ -1171,8 +1288,8 @@ test('document actions show icons, share the page and close outside', async ({ p
   const github = page.getByRole('link', { name: 'GitHub 저장소 바로가기' });
   await expect(github).toHaveAttribute('href', 'https://github.com/example/docs');
   await expect(github).toHaveCSS('text-decoration-line', 'none');
-  await expect(page.locator('.document-actions-menu svg')).toHaveCount(6);
-  await expect(page.locator('.document-actions-menu > :not([role=separator])')).toHaveText(['문서 다운로드', '댓글 모두 보기', '공유하기', '전체 너비', 'GitHub 저장소 바로가기']);
+  await expect(page.locator('.document-actions-menu svg')).toHaveCount(5);
+  await expect(page.locator('.document-actions-menu > :not([role=separator])')).toHaveText(['문서 다운로드', '댓글 모두 보기', '공유하기', '화면 너비에 맞추기', 'GitHub 저장소 바로가기']);
   await expect(page.locator('.document-actions-divider')).toBeVisible();
   const gap = await page.locator('.document-actions-menu').evaluate((menu) => menu.getBoundingClientRect().top - menu.previousElementSibling.getBoundingClientRect().bottom);
   expect(gap).toBe(8);
@@ -1186,6 +1303,16 @@ test('document actions show icons, share the page and close outside', async ({ p
   await expect(actions).not.toHaveAttribute('open', '');
 });
 
+
+test('document list and table of contents remain visible when the viewport narrows', async ({ page }) => {
+  await page.goto('./#/guide%2F01-introduction');
+  for (const width of [1440, 1100, 800, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.locator('#document-sidebar')).toBeVisible();
+    await expect(page.locator('#document-toc')).toBeVisible();
+    await expect(page.locator('body')).not.toHaveClass(/is-wide-view/);
+  }
+});
 
 test('header and navigation stay visible while scrolling and preserve heading anchors', async ({ page }) => {
   for (const width of [1440, 390]) {
