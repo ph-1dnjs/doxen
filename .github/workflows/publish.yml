@@ -30,10 +30,18 @@ jobs:
       - run: npm run test:package
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - name: Set next patch version
+      - name: Set release version
         run: |
-          npm version "$(npm view @unana_dev/doxen version)" --no-git-tag-version --allow-same-version
-          npm version patch --no-git-tag-version
+          latest=$(npm view @unana_dev/doxen version)
+          requested=$(node -p "require('./package.json').version")
+          if node -e 'const [requested, latest] = process.argv.slice(1); const parts = v => /^\d+\.\d+\.\d+$/.test(v) ? v.split(".").map(Number) : null; const a = parts(requested), b = parts(latest); if (!a || !b) process.exit(2); process.exit(a.some((n, i) => n > b[i] && a.slice(0, i).every((x, j) => x === b[j])) ? 0 : 1)' "$requested" "$latest"; then
+            npm version "$requested" --no-git-tag-version --allow-same-version
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            npm version "$latest" --no-git-tag-version --allow-same-version
+            npm version patch --no-git-tag-version
+          fi
       - run: npm publish
 
   publish-beta:
