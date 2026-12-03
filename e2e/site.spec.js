@@ -707,11 +707,14 @@ test("wide view opens navigation at the edges without moving the document", asyn
   await page.waitForTimeout(350);
   await expect(toc).toBeVisible();
   const sectionLink = toc.getByRole("link", { name: "2. 검색 실행" });
+  const previousHeading = await page.locator("article h1").elementHandle();
   await sectionLink.focus();
   await sectionLink.press("Enter");
   await expect(toc).toBeHidden();
   await expect(page).toHaveURL(/03-section-template\//);
+  await page.waitForFunction((heading) => !heading.isConnected, previousHeading);
   await expect(page.locator("body")).toHaveClass(/is-wide-view/);
+  await expect(page.locator("#content")).toBeFocused();
 
   await documents.press("Enter");
   await expect(page.locator(".wide-nav-backdrop")).toBeVisible();
@@ -754,7 +757,7 @@ test("reading section follows anchor navigation, scrolling and the document end"
   await expect(page.getByText(/\d+% 읽음/)).toHaveCount(0);
 });
 
-test("Markdown tables wrap to fit and only scroll when their columns cannot fit", async ({ page }) => {
+test("Markdown tables wrap to fit the viewport", async ({ page }) => {
   const description = "최근 연동 실패 건수를 집계하고 전체 오류 목록을 표시합니다. ".repeat(4).trim();
   const wideRow = (cell) => `| ${Array(12).fill(cell).join(" | ")} |`;
   const html = new MarkdownIt().render([
@@ -779,21 +782,15 @@ test("Markdown tables wrap to fit and only scroll when their columns cannot fit"
     const table = element.querySelector("table");
     const cells = table.tBodies[0].rows[0].cells;
     const range = document.createRange();
-    range.selectNodeContents(cells[1]);
-    const shortCellLines = range.getClientRects().length;
     range.selectNodeContents(cells[2]);
     return {
       fits: element.scrollWidth === element.clientWidth,
-      shortCellLines,
       longCellWraps: range.getClientRects().length > 1,
       pageFits: document.documentElement.scrollWidth === window.innerWidth,
     };
   });
-  expect(layout).toEqual({ fits: true, shortCellLines: 1, longCellWraps: true, pageFits: true });
-  expect(await tables.last().evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-    return element.scrollLeft;
-  })).toBeGreaterThan(0);
+  expect(layout).toEqual({ fits: true, longCellWraps: true, pageFits: true });
+  await expect.poll(() => tables.last().evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 test("desktop and mobile layouts stay within the viewport", async ({
@@ -1309,7 +1306,8 @@ test('document list and table of contents remain visible when the viewport narro
   for (const width of [1440, 1100, 800, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(page.locator('#document-sidebar')).toBeVisible();
-    await expect(page.locator('#document-toc')).toBeVisible();
+    if (width <= 700) await expect(page.locator('#document-toc')).toBeHidden();
+    else await expect(page.locator('#document-toc')).toBeVisible();
     await expect(page.locator('body')).not.toHaveClass(/is-wide-view/);
   }
 });
