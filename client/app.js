@@ -2,6 +2,7 @@ import { renderApiReference } from "./api-reference/page.js";
 import { searchDocuments, matchRanges, matchesRow } from "./search.js";
 import { initAssistant } from "./assistant.js";
 import { attachComments } from "./comments.js";
+import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, text, className) => {
@@ -703,6 +704,7 @@ async function renderSpreadsheet(doc) {
 }
 
 function render() {
+  unmountTocIndicator();
   closeWideNav();
   $(".wide-nav-right").hidden = true;
   document.body.classList.remove('has-comments', 'comment-card-open');
@@ -853,12 +855,16 @@ function render() {
   for (const heading of current.toc.filter((item) => item.level > 1)) {
     const link = el("a", heading.title);
     link.href = route(current.id, heading.anchor);
-    link.style.paddingLeft = `${Math.max(0, heading.level - 2) * 12}px`;
+    const depth = Math.max(0, heading.level - 2);
+    link.dataset.tocAnchor = heading.anchor;
+    link.dataset.tocDepth = String(depth);
+    link.style.setProperty("--toc-depth", String(depth));
     $("#toc").append(link);
   }
   $(".toc").hidden = !$("#toc").children.length;
   $(".wide-nav-right").hidden = $(".toc").hidden;
   $('#compact-toc-links').replaceChildren(...[...$('#toc').children].map((link) => link.cloneNode(true)));
+  mountTocIndicator($("#toc"), $("#article"));
   requestAnimationFrame(updateTocFades);
   $('.compact-toc').hidden = !$('#toc').children.length;
   const siblings = site.documents.filter((doc) => doc.tab === activeTab);
