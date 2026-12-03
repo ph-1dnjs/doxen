@@ -9,6 +9,7 @@ import GithubSlugger from "github-slugger";
 import sanitizeHtml from "sanitize-html";
 import readXlsxFile from "read-excel-file/node";
 import { inside } from "./config.js";
+import { extractFigmaSource, parseFigmaUrl } from "./figma.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -143,11 +144,71 @@ export async function collectSite(config) {
         return `<section class="search-section"><div class="section-tools"><label for="${id}">${escape(label)}</label><input id="${id}" type="search" data-section-search placeholder="표 안에서 검색"/></div><div class="section-content">`;
       },
     });
+    md.use(container, "figma", {
+      render(tokens, index) {
+        const token = tokens[index];
+        if (token.nesting === -1) return "";
+        const item = token.meta?.figma;
+        if (!item) return "";
+        const openLink = item.url
+          ? `<a class="figma-ref-link" href="${escape(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escape(item.title)} 원본 Figma 열기">원본 ↗</a>`
+          : "";
+        return `<div class="figma-ref" data-figma-index="${item.index}"><button type="button" class="figma-ref-select" data-figma-select="${item.index}"><span class="figma-badge">Figma</span><span class="figma-ref-title">${escape(item.title)}</span><span class="figma-ref-action">화면 보기</span></button>${openLink}</div>\n`;
+      },
+    });
     const tokens = md.parse(doc.source, {});
     const toc = [];
+    const figma = [];
     const sections = [{ anchor: "", title: "", text: "" }];
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
+      if (token.type === "container_figma_open") {
+        let depth = 1;
+        let closeIndex = i + 1;
+        while (closeIndex < tokens.length && depth > 0) {
+          if (tokens[closeIndex].type === "container_figma_open") depth++;
+          else if (tokens[closeIndex].type === "container_figma_close") depth--;
+          if (depth > 0) closeIndex++;
+        }
+        const infoRest = token.info.trim().slice(5).trim();
+        const rawParts = [];
+        for (let j = i + 1; j < closeIndex; j++) {
+          const inner = tokens[j];
+          if (inner.type === "inline" || inner.type === "fence" || inner.type === "code_block") {
+            if (inner.content.trim()) rawParts.push(inner.content.trim());
+          }
+        }
+        const rawInner = rawParts.join("\n");
+        const inlineUrl = !rawInner && /^https?:\/\//i.test(infoRest);
+        const source = extractFigmaSource(inlineUrl ? infoRest : rawInner);
+        const parsed = parseFigmaUrl(source.url);
+        if (!parsed) {
+          throw new Error(
+            `올바른 Figma 링크가 아닙니다: ${doc.path} → ${(inlineUrl ? infoRest : rawInner) || "(비어 있음)"}`,
+          );
+        }
+        const infoLabel = inlineUrl ? "" : infoRest;
+        const title =
+          infoLabel ||
+          source.linkLabel ||
+          sections.at(-1).title ||
+          `Figma 화면 ${figma.length + 1}`;
+        const item = {
+          index: figma.length,
+          id: `figma-${figma.length}`,
+          title,
+          kind: parsed.kind,
+          url: parsed.url,
+          embedUrl: parsed.embedUrl,
+          ...(parsed.nodeId ? { nodeId: parsed.nodeId } : {}),
+          ...(sections.at(-1).anchor ? { anchor: sections.at(-1).anchor } : {}),
+        };
+        figma.push(item);
+        token.meta = { figma: item };
+        sections.at(-1).text += `${title}\n`;
+        tokens.splice(i + 1, closeIndex - i - 1);
+        continue;
+      }
       if (token.type === "heading_open") {
         const title = inlineText(tokens[i + 1]);
         const anchor = slugger.slug(title) || slugger.slug("section");
@@ -204,6 +265,7 @@ export async function collectSite(config) {
       toc.find((heading) => heading.level === 1)?.title ||
       path.basename(doc.path, path.extname(doc.path));
     doc.toc = toc;
+    if (figma.length) doc.figma = figma;
     doc.sections = sections
       .filter((section) => section.text.trim())
       .map((section) => ({ ...section, title: section.title || doc.title }));
@@ -220,11 +282,18 @@ export async function collectSite(config) {
       allowedAttributes: {
         ...sanitizeHtml.defaults.allowedAttributes,
         "*": ["class", "id"],
-        a: ["href", "title"],
+        div: ["class", "id", "data-figma-index"],
+        a: ["href", "title", "target", "rel", "aria-label"],
         img: ["src", "alt", "title"],
         input: ["id", "type", "data-section-search", "placeholder"],
         label: ["for"],
-        button: ["type", "data-find-prev", "data-find-next", "aria-label"],
+        button: [
+          "type",
+          "data-find-prev",
+          "data-find-next",
+          "data-figma-select",
+          "aria-label",
+        ],
         span: ["class", "aria-live"],
       },
     });

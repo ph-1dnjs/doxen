@@ -2,6 +2,7 @@ import { renderApiReference } from "./api-reference/page.js";
 import { searchDocuments, matchRanges, matchesRow } from "./search.js";
 import { initAssistant } from "./assistant.js";
 import { attachComments } from "./comments.js";
+import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, text, className) => {
@@ -631,6 +632,7 @@ async function renderSpreadsheet(doc) {
 }
 
 function render() {
+  unmountFigmaPanel();
   document.body.classList.remove('has-comments', 'comment-card-open');
   $('#article').commentLaneObserver?.disconnect();
   $('#article').commentDismissController?.abort();
@@ -802,6 +804,7 @@ function render() {
     $("#pagination").append(link);
   }
   attachTableSearches();
+  mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);
   const diagrams = [...$("#article").querySelectorAll("pre > code")].filter(
     (code) => code.classList.contains("language-mermaid") ||

@@ -1624,3 +1624,257 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 .assistant-history-empty-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .assistant-history-empty strong { color: #191919; font-size: 16px; }
 .assistant-history-empty p { margin: 6px 0 0; color: #6b7280; font-size: 13px; line-height: 1.6; }
+
+/* Figma 우측 3번째 컬럼(목차 컬럼) 라이브 레일 및 확대 모달 */
+.toc-box {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.toc-box[hidden],
+.figma-rail[hidden],
+.figma-loading[hidden] {
+  display: none !important;
+}
+
+.figma-inline-fallback {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  /* div.layout 3단 그리드(288px | 768px | 224px)를 유지하고 3번째 컬럼(.toc)에 Figma 라이브 카드를 배치 */
+  body.has-figma .toc {
+    position: static;
+    top: auto;
+    height: auto;
+    align-self: stretch;
+  }
+  body.has-figma .toc-box {
+    margin-bottom: 24px;
+  }
+  body.has-figma .figma-rail {
+    position: relative;
+    /* 왼쪽 메뉴(288px)와 본문(768px) 위치는 유지하고 오른쪽 빈 여백만큼만 확장 */
+    width: clamp(224px, calc(224px + (100vw - 1424px) / 2 - 16px), 520px);
+  }
+  body.has-figma .figma-rail-group {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  body.has-figma.is-wide-view .figma-inline-fallback {
+    display: block;
+    max-width: 560px;
+    margin: 16px 0;
+  }
+}
+
+@media (max-width: 1199px) {
+  .figma-inline-fallback {
+    display: block;
+    margin: 16px 0;
+  }
+}
+
+.figma-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 3px 12px #0f172a0a, 0 1px 2px #0f172a08;
+}
+.figma-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.figma-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.figma-logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+.figma-card-title {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f2937;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.figma-card-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.figma-card-btn,
+.figma-card-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: #4b5563;
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.figma-card-btn:hover,
+.figma-card-link:hover {
+  background: #f3f4f6;
+  color: #111827;
+  text-decoration: none;
+}
+.figma-card-body {
+  position: relative;
+  background: #f1f5f9;
+}
+.figma-card-live-wrap {
+  position: relative;
+  height: 460px;
+  background: #f1f5f9;
+}
+.figma-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: #64748b;
+  font-size: 12px;
+  pointer-events: none;
+}
+.figma-iframe {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.figma-card-foot {
+  padding: 6px 8px;
+  border-top: 1px solid #eef2f6;
+  background: #fff;
+  color: #6b7280;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* 크게 보기 모달 */
+.figma-dialog {
+  position: fixed;
+  inset: 16px;
+  margin: 0;
+  box-sizing: border-box;
+  width: calc(100vw - 32px);
+  max-width: none;
+  height: calc(100dvh - 32px);
+  max-height: none;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+  color: #172033;
+  overflow: hidden;
+}
+.figma-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.figma-dialog::backdrop {
+  background: #0f172aaa;
+}
+.figma-dialog-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.figma-dialog-toolbar strong {
+  min-width: 0;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.figma-dialog-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.figma-dialog-counter {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.figma-dialog-link {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.figma-dialog-link:hover {
+  background: #f3f4f6;
+  text-decoration: none;
+}
+.figma-dialog-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.figma-dialog-live-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f1f5f9;
+}
+.figma-dialog-iframe {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
