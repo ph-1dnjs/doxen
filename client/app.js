@@ -5,8 +5,10 @@ import { attachComments } from "./comments.js";
 import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
+import { initBackToTop, updateBackToTop } from "./back-to-top.js";
 
 initTheme();
+initBackToTop();
 
 const $ = (selector) => document.querySelector(selector);
 // #toc에는 목차 표시용 SVG도 들어가므로 링크만 고른다.
@@ -943,6 +945,7 @@ function render() {
     );
     if (heading) pinAnchor(heading);
   } else window.scrollTo(0, 0);
+  updateBackToTop();
 }
 
 // 다이어그램·이미지가 늦게 그려져 제목 위 본문 높이가 바뀌어도 제목 위치를 유지한다.
