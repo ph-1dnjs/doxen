@@ -143,16 +143,85 @@ kbd {
 body.is-wide-view .layout {
   grid-template-columns: minmax(0, 1fr);
 }
-body.is-wide-view :is(.sidebar, .toc, .compact-toc) {
+body.is-wide-view :is(.sidebar, .toc):not(.is-overlay-open),
+body.is-wide-view .compact-toc {
   display: none !important;
 }
+.wide-nav-edge {
+  display: none;
+  position: fixed;
+  z-index: 23;
+  top: var(--site-header-height);
+  bottom: 0;
+  width: 8px;
+}
+body.is-wide-view .wide-nav-edge:not([hidden]) { display: block; }
+.wide-nav-left { left: 0; }
+.wide-nav-right { right: 0; }
+.wide-nav-edge button {
+  position: absolute;
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #374151;
+}
+.wide-nav-left button { left: 4px; }
+.wide-nav-right button { right: 4px; }
+.wide-nav-edge button::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.wide-nav-right button::before { transform: rotate(225deg); }
+.wide-nav-edge button:focus-visible::after {
+  content: attr(aria-label) / "";
+  position: absolute;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #242628;
+  color: white;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wide-nav-left button::after { left: calc(100% + 6px); }
+.wide-nav-right button::after { right: calc(100% + 6px); }
+body.is-wide-view :is(.sidebar, .toc).is-overlay-open:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  z-index: 24;
+  top: calc(var(--site-header-height) + 8px);
+  height: auto;
+  max-height: calc(100dvh - var(--site-header-height) - 16px);
+  width: min(288px, calc(100vw - 16px));
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 8px 24px #11182722;
+  overscroll-behavior: contain;
+}
+body.is-wide-view .sidebar.is-overlay-open { left: 0; display: block; }
+body.is-wide-view .toc.is-overlay-open { right: 0; }
+body.is-wide-view .toc.is-overlay-open #toc { overscroll-behavior: contain; }
 .sidebar {
   position: sticky;
   top: var(--site-header-height);
   height: calc(100dvh - var(--site-header-height));
   overflow: auto;
+  scrollbar-width: none;
   padding: 34px 14px 30px 0;
 }
+.sidebar::-webkit-scrollbar { display: none; }
 .eyebrow {
   font-size: 14px;
   color: #8a9098;
