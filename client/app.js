@@ -5,6 +5,8 @@ import { attachComments } from "./comments.js";
 import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
+import { enhanceCodeBlocks } from "./code-block.js";
+import { enhanceHeadingAnchors } from "./heading-anchor.js";
 import { enhanceImageLightbox, closeImageLightbox } from "./image-lightbox.js";
 
 initTheme();
@@ -924,6 +926,8 @@ function render() {
     $("#pagination").append(link);
   }
   attachTableSearches();
+  enhanceCodeBlocks($("#article"));
+  enhanceHeadingAnchors($("#article"), current.id);
   enhanceImageLightbox($("#article"));
   mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);

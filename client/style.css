@@ -2930,6 +2930,237 @@ html:has(body.has-figma:not(.is-wide-collapsed)) {
 }
 
 
+/* 코드 블록 복사 버튼 및 언어 라벨 */
+article .code-block {
+  position: relative;
+  margin: 20px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f6f8fa;
+  overflow: hidden;
+}
+article .code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+article .code-block.has-lang pre {
+  padding-top: 14px;
+}
+article .code-block:not(.has-lang) pre {
+  padding-right: 46px;
+}
+.code-block-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 5px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #eff3f7;
+}
+article .code-block:not(.has-lang) .code-block-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  z-index: 2;
+}
+.code-block-lang {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #5c6672;
+  letter-spacing: 0.02em;
+}
+.code-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #656d76;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+article .code-block:not(.has-lang) .code-copy-btn {
+  opacity: 0.68;
+}
+article .code-block:not(.has-lang):hover .code-copy-btn,
+article .code-block:not(.has-lang) .code-copy-btn:focus-visible,
+article .code-block:not(.has-lang) .code-copy-btn.is-copied {
+  opacity: 1;
+}
+.code-copy-btn:hover {
+  background: #e3e8ee;
+  color: #1f2328;
+}
+.code-copy-btn:active {
+  transform: scale(0.95);
+}
+.code-copy-btn.is-copied {
+  color: #1f2328;
+}
+.code-copy-btn .copy-icon-stack {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+}
+.code-copy-btn .copy-icon-stack svg {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.code-copy-btn .icon-copy {
+  opacity: 1;
+  transform: scale(1);
+}
+.code-copy-btn .icon-check {
+  opacity: 0;
+  transform: scale(0.55);
+}
+.code-copy-btn.is-copied .icon-copy {
+  opacity: 0;
+  transform: scale(0.55);
+}
+.code-copy-btn.is-copied .icon-check {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-copy-btn .copy-icon-stack svg {
+    transition: none;
+  }
+}
+:root[data-theme="dark"] article .code-block {
+  background: #14181f;
+  border-color: #272d37;
+}
+:root[data-theme="dark"] article .code-block pre {
+  background: transparent;
+  border: 0;
+}
+:root[data-theme="dark"] .code-block-toolbar {
+  background: #1a1f28;
+  border-bottom-color: #272d37;
+}
+:root[data-theme="dark"] article .code-block:not(.has-lang) .code-block-toolbar {
+  background: transparent;
+  border-bottom: 0;
+}
+:root[data-theme="dark"] .code-block-lang {
+  color: #9ba3b0;
+}
+:root[data-theme="dark"] .code-copy-btn {
+  background: transparent;
+  border: 0;
+  color: #8b949e;
+}
+:root[data-theme="dark"] .code-copy-btn:hover {
+  background: #252c37;
+  color: #f3f5f7;
+}
+:root[data-theme="dark"] .code-copy-btn.is-copied {
+  background: transparent;
+  color: #f3f5f7;
+}
+/* 제목 앵커 링크 복사 버튼 */
+article .has-heading-anchor {
+  position: relative;
+}
+.heading-anchor-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8d96a0;
+  vertical-align: middle;
+  opacity: 0;
+  transition: opacity 150ms ease, background-color 140ms ease, color 140ms ease;
+}
+article .has-heading-anchor:hover .heading-anchor-btn,
+article .has-heading-anchor:focus-within .heading-anchor-btn,
+.heading-anchor-btn.is-copied {
+  opacity: 1;
+}
+.heading-anchor-btn:hover {
+  background: #eef2f6;
+  color: #1f2328;
+}
+.heading-anchor-btn:active {
+  transform: scale(0.95);
+}
+.heading-anchor-btn.is-copied {
+  color: #1f2328;
+}
+.heading-anchor-btn .copy-icon-stack {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+}
+.heading-anchor-btn .copy-icon-stack svg {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.heading-anchor-btn .icon-link {
+  opacity: 1;
+  transform: scale(1);
+}
+.heading-anchor-btn .icon-check {
+  opacity: 0;
+  transform: scale(0.55);
+}
+.heading-anchor-btn.is-copied .icon-link {
+  opacity: 0;
+  transform: scale(0.55);
+}
+.heading-anchor-btn.is-copied .icon-check {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (hover: none) {
+  .heading-anchor-btn {
+    opacity: 0.72;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heading-anchor-btn .copy-icon-stack svg {
+    transition: none;
+  }
+}
+:root[data-theme="dark"] .heading-anchor-btn {
+  background: transparent;
+  border: 0;
+  color: #8b949e;
+}
+:root[data-theme="dark"] .heading-anchor-btn:hover {
+  background: #232a35;
+  color: #f3f5f7;
+}
+:root[data-theme="dark"] .heading-anchor-btn.is-copied {
+  background: transparent;
+  color: #f3f5f7;
+}
 /* 통합 미디어 뷰어 모달 (이미지 라이트박스 & 다이어그램 뷰어 · 시안 A 플로팅 독) */
 article img.lightbox-trigger {
   cursor: zoom-in;
