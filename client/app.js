@@ -6,6 +6,7 @@ import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
 import { enhanceCodeBlocks } from "./code-block.js";
+import { enhanceHeadingAnchors } from "./heading-anchor.js";
 
 initTheme();
 
@@ -924,6 +925,7 @@ function render() {
   }
   attachTableSearches();
   enhanceCodeBlocks($("#article"));
+  enhanceHeadingAnchors($("#article"), current.id);
   mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);
   const diagrams = [...$("#article").querySelectorAll("pre > code")].filter(
