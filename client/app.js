@@ -5,6 +5,7 @@ import { attachComments } from "./comments.js";
 import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
+import { enhanceHeadingAnchors } from "./heading-anchor.js";
 
 initTheme();
 
@@ -922,6 +923,7 @@ function render() {
     $("#pagination").append(link);
   }
   attachTableSearches();
+  enhanceHeadingAnchors($("#article"), current.id);
   mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);
   const diagrams = [...$("#article").querySelectorAll("pre > code")].filter(
