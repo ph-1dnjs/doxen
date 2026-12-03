@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { init } from "../src/init.js";
 import { loadConfig } from "../src/config.js";
 import { collectSite } from "../src/content.js";
@@ -61,15 +62,20 @@ test("project root README is collected as a separate home page", async (t) => {
 
 test("document modification information uses Git history or filesystem fallback", async (t) => {
   const root = await fixture(t);
-  const config = await loadConfig(root);
+  const config = { ...(await loadConfig(root)), repository: "https://github.com/example/docs.git/" };
   const fallback = (await collectSite(config)).data.documents[0].modified;
   assert.ok(!Number.isNaN(Date.parse(fallback.date)));
   assert.equal(fallback.author, undefined);
+  assert.equal(fallback.diffUrl, undefined);
   execFileSync("git", ["init", "-q"], { cwd: root });
   execFileSync("git", ["add", "guide/start.md"], { cwd: root });
   execFileSync("git", ["-c", "user.name=문서 작성자", "-c", "user.email=author@example.com", "commit", "-qm", "문서 추가"], { cwd: root });
   const documents = (await collectSite(config)).data.documents;
-  assert.equal(documents.find((doc) => doc.tab === "guide").modified.author, "문서 작성자");
+  const { modified } = documents.find((doc) => doc.tab === "guide");
+  assert.equal(modified.author, "문서 작성자");
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const fragment = createHash("sha256").update("guide/start.md").digest("hex");
+  assert.equal(modified.diffUrl, `https://github.com/example/docs/commit/${commit}#diff-${fragment}`);
   assert.equal(documents.find((doc) => doc.tab === "api").modified.author, undefined);
 });
 
@@ -470,4 +476,26 @@ test("AI preparation includes the standard template and source without modifying
   assert.equal(await readFile(file, "utf8"), before);
   await assert.rejects(prepareAi(config, "docs.config.ts", "수정"), /Markdown/);
   await assert.rejects(prepareAi(config, "guide/start.md", ""), /변경 요청/);
+});
+
+test("local comment preview seeds paragraphs and table cells and keeps changes in memory", async (t) => {
+  const root = await fixture(t);
+  await writeFile(path.join(root, "guide", "preview.md"), '# 미리보기\n\n샘플 문단 & 내용\n\n| 항목 | 내용 |\n| --- | --- |\n| 샘플 셀 | 확인 |');
+  const running = await dev(root, undefined, 0, { commentsPreview: true });
+  t.after(() => running.close());
+  const base = `http://127.0.0.1:${running.server.address().port}`;
+  const site = await (await fetch(`${base}/site.json`)).json();
+  const document = site.documents.find(item => item.path === 'preview.md').id;
+  const endpoint = `${base}/__doxen/comments`;
+  const response = await fetch(`${endpoint}?document=${encodeURIComponent(document)}`);
+  assert.equal(response.headers.get('X-Doxen-Viewer'), 'preview@example.com');
+  const comments = await response.json();
+  assert.deepEqual(comments.map(item => JSON.parse(item.block)), [['샘플 문단 & 내용', 0], ['샘플 셀', 0]]);
+  const post = await fetch(endpoint, { method: 'POST', body: JSON.stringify({ document, block: comments[0].block, body: '추가 댓글' }) });
+  assert.equal(post.status, 201);
+  const added = await post.json();
+  assert.equal((await fetch(endpoint, { method: 'PUT', body: JSON.stringify({ id: added.id, body: '수정 댓글' }) })).status, 200);
+  assert.equal((await fetch(endpoint, { method: 'DELETE', body: JSON.stringify({ id: added.id }) })).status, 200);
+  assert.equal((await (await fetch(`${endpoint}?document=${encodeURIComponent(document)}`)).json()).length, 2);
+  assert.equal((await fetch(`${endpoint}?document=missing`)).status, 404);
 });
