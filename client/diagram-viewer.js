@@ -1,3 +1,10 @@
+const EXPAND_ICON =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+const SHRINK_ICON =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6m10-10h-6V4m0 6 7-7M3 21l7-7"/></svg>';
+const CLOSE_ICON =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
 export function clampZoom(value) {
   return Math.min(8, Math.max(0.05, value));
 }
@@ -8,9 +15,34 @@ export function fitZoom(width, height, viewportWidth, viewportHeight) {
 
 export function openDiagram(source, trigger) {
   const dialog = document.createElement("dialog");
-  dialog.className = "diagram-dialog";
+  dialog.className = "diagram-dialog media-viewer-dialog";
   dialog.setAttribute("aria-label", "다이어그램 크게 보기");
-  dialog.innerHTML = `<div class="diagram-toolbar"><strong>다이어그램</strong><button type="button" data-action="out" aria-label="축소">−</button><output aria-live="polite"></output><button type="button" data-action="in" aria-label="확대">+</button><button type="button" data-action="reset">100%</button><button type="button" data-action="fit" aria-pressed="false">화면 맞춤</button><button type="button" data-action="fit-width" aria-pressed="false">너비 맞춤</button><button type="button" data-action="fullscreen">전체화면</button><button type="button" data-action="close" aria-label="다이어그램 닫기">닫기</button></div><div class="diagram-viewport" tabindex="0" aria-label="다이어그램 이동 영역"><div class="diagram-canvas"></div></div><p class="diagram-viewer-status" role="status"></p>`;
+  dialog.innerHTML = `
+    <div class="diagram-toolbar media-viewer-head">
+      <div class="media-viewer-title">
+        <span class="media-viewer-badge">다이어그램</span>
+        <strong>다이어그램</strong>
+      </div>
+      <div class="media-viewer-actions">
+        <button type="button" data-action="fullscreen" aria-label="전체화면" title="전체화면">${EXPAND_ICON}</button>
+        <button type="button" data-action="close" aria-label="다이어그램 닫기" title="닫기 (Esc)">${CLOSE_ICON}</button>
+      </div>
+    </div>
+    <div class="media-viewer-body">
+      <div class="diagram-viewport" tabindex="0" aria-label="다이어그램 이동 영역">
+        <div class="diagram-canvas"></div>
+      </div>
+      <div class="media-viewer-dock" role="toolbar" aria-label="다이어그램 확대 및 맞춤 도구">
+        <button type="button" data-action="out" aria-label="축소" title="축소 (−)">−</button>
+        <button type="button" data-action="reset" class="media-viewer-scale" aria-label="100%" title="100%로 초기화"><output aria-live="polite">100%</output></button>
+        <button type="button" data-action="in" aria-label="확대" title="확대 (+)">+</button>
+        <span class="media-viewer-divider" aria-hidden="true"></span>
+        <button type="button" data-action="fit" aria-pressed="false">화면 맞춤</button>
+        <button type="button" data-action="fit-width" aria-pressed="false">너비 맞춤</button>
+      </div>
+    </div>
+    <p class="diagram-viewer-status" role="status"></p>
+  `;
   const svg = source.cloneNode(true);
   // Avoid duplicate SVG IDs while retaining markers, CSS selectors and accessibility refs.
   const suffix = `-viewer-${Date.now()}`;
@@ -62,7 +94,7 @@ export function openDiagram(source, trigger) {
   const fit = () => {
     zoom = fitZoom(width, height, viewport.clientWidth, viewport.clientHeight);
     x = (viewport.clientWidth - width * zoom) / 2;
-    y = (viewport.clientHeight - height * zoom) / 2;
+    y = Math.max(16, (viewport.clientHeight - 48 - height * zoom) / 2);
     paint();
   };
   const fitWidth = () => {
@@ -118,16 +150,25 @@ export function openDiagram(source, trigger) {
   const previousOverflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
   dialog.showModal();
-  setMode("width");
-  fitWidth();
+  setMode("fit");
+  fit();
   observer.observe(viewport);
+  const fullscreenButton = dialog.querySelector('[data-action="fullscreen"]');
+  const fullscreenChanged = () => {
+    if (!document.fullscreenElement) ownsFullscreen = false;
+    dialog.classList.toggle("is-fullscreen", ownsFullscreen);
+    const label = ownsFullscreen ? "전체화면 종료" : "전체화면";
+    fullscreenButton.setAttribute("aria-label", label);
+    fullscreenButton.title = label;
+    fullscreenButton.innerHTML = ownsFullscreen ? SHRINK_ICON : EXPAND_ICON;
+  };
   dialog.addEventListener("click", async (event) => {
     const action = event.target.closest("button")?.dataset.action;
     if (action === "close" || event.target === dialog) dialog.close();
     if (["in", "out", "reset"].includes(action)) {
       if (mode === "width") {
-        x = 16;
-        y = 16 - viewport.scrollTop;
+        x = 24;
+        y = 24 - viewport.scrollTop;
         viewport.scrollTop = 0;
       }
       setMode("manual");
@@ -154,11 +195,6 @@ export function openDiagram(source, trigger) {
       } catch { dialog.querySelector(".diagram-viewer-status").textContent = "이 브라우저에서는 전체화면 전환을 사용할 수 없습니다."; }
     }
   });
-  const fullscreenChanged = () => {
-    if (!document.fullscreenElement) ownsFullscreen = false;
-    dialog.classList.toggle("is-fullscreen", ownsFullscreen);
-    dialog.querySelector('[data-action="fullscreen"]').textContent = ownsFullscreen ? "전체화면 종료" : "전체화면";
-  };
   document.addEventListener("fullscreenchange", fullscreenChanged);
   const navigate = () => dialog.close();
   window.addEventListener("hashchange", navigate);
