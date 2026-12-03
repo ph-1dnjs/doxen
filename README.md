@@ -705,7 +705,7 @@ npm pack
 
 ### npm 자동 배포
 
-`main`에 푸시되면 패키지 검사와 브라우저 테스트를 통과한 뒤 npm의 최신 버전에서 패치 버전을 올려 배포합니다. 버전 변경은 Actions 실행 환경에만 적용되며 저장소의 `package.json`은 수정하지 않습니다. 배포 작업을 다시 실행하면 새 패치 버전이 추가로 배포됩니다.
+`main`에 푸시되면 패키지 검사와 브라우저 테스트를 통과한 뒤 배포합니다. `package.json`의 안정 버전이 npm 최신 버전보다 높으면 해당 버전을 사용하고, 그렇지 않으면 npm 최신 버전의 패치 버전을 올립니다. 자동으로 올린 버전은 Actions 실행 환경에만 적용되며 저장소의 `package.json`은 수정하지 않습니다. 배포 작업을 다시 실행하면 새 패치 버전이 추가로 배포됩니다.
 
 최초 설정으로 npm의 `@unana_dev/doxen` 패키지 설정에서 Trusted Publisher에 GitHub Actions를 추가하세요. 사용자/조직은 `ph-1dnjs`, 저장소는 `doxen`, 워크플로 파일명은 `publish.yml`로 지정하고 `npm publish`를 허용합니다. 자세한 내용은 [npm Trusted Publishing 안내](https://docs.npmjs.com/trusted-publishers/)를 참고하세요.
 

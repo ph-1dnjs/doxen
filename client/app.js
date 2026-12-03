@@ -122,6 +122,10 @@ function restoreReadingPosition(position) {
     behavior: "instant",
   });
 }
+const WIDE_VIEW_KEY = "doxen:wide-view";
+function wideViewPreferred() {
+  try { return sessionStorage.getItem(WIDE_VIEW_KEY) === "1"; } catch { return false; }
+}
 function syncWidePanels() {
   const collapsed = document.body.classList.contains("is-wide-view") && document.documentElement.clientWidth < 1952;
   document.body.classList.toggle("is-wide-collapsed", collapsed);
@@ -138,6 +142,7 @@ window.addEventListener("resize", () => {
 function toggleWideView(control) {
   const position = captureReadingPosition();
   const enabled = document.body.classList.toggle("is-wide-view");
+  try { sessionStorage.setItem(WIDE_VIEW_KEY, enabled ? "1" : "0"); } catch {}
   syncWidePanels();
   control.setAttribute("aria-checked", String(enabled));
   restoreReadingPosition(position);
@@ -729,6 +734,7 @@ async function renderSpreadsheet(doc) {
 }
 
 function render() {
+  releaseAnchor?.();
   unmountTocIndicator();
   unmountFigmaPanel();
   $("#header-document-actions").replaceChildren();
@@ -763,8 +769,10 @@ function render() {
     (doc) => doc.tab === activeTab && doc.path.startsWith(folderPath),
   );
   $("#article").dataset.commentDocument = "";
-  if ((!current && !isFolder) || current?.spreadsheet || current?.apiReference)
-    document.body.classList.remove("is-wide-view", "is-wide-collapsed");
+  // 화면 너비 맞추기는 탭(sessionStorage) 안에서 문서를 옮겨도 유지한다.
+  const wideAllowed = !((!current && !isFolder) || current?.spreadsheet || current?.apiReference);
+  if (document.body.classList.toggle("is-wide-view", wideAllowed && wideViewPreferred())) syncWidePanels();
+  else document.body.classList.remove("is-wide-collapsed");
   document.body.classList.toggle("is-spreadsheet", Boolean(current?.spreadsheet));
   document.body.classList.remove("sheet-fullscreen");
   document.body.classList.toggle("api-page", Boolean(current?.apiReference));
@@ -933,8 +941,31 @@ function render() {
     const heading = [...$("#article").querySelectorAll("[id]")].find(
       (node) => node.id === anchor,
     );
-    requestAnimationFrame(() => heading?.scrollIntoView({ block: "start" }));
+    if (heading) pinAnchor(heading);
   } else window.scrollTo(0, 0);
+}
+
+// 다이어그램·이미지가 늦게 그려져 제목 위 본문 높이가 바뀌어도 제목 위치를 유지한다.
+// 사용자가 직접 스크롤하거나 잠시 뒤에는 고정을 푼다.
+let releaseAnchor = null;
+function pinAnchor(heading) {
+  releaseAnchor?.();
+  const pin = () => {
+    if (heading.isConnected) heading.scrollIntoView({ block: "start" });
+  };
+  const controller = new AbortController();
+  const observer = "ResizeObserver" in window ? new ResizeObserver(pin) : null;
+  const timer = setTimeout(() => releaseAnchor?.(), 4000);
+  releaseAnchor = () => {
+    controller.abort();
+    observer?.disconnect();
+    clearTimeout(timer);
+    releaseAnchor = null;
+  };
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"])
+    window.addEventListener(type, () => releaseAnchor?.(), { passive: true, signal: controller.signal });
+  observer?.observe($("#article"));
+  requestAnimationFrame(pin);
 }
 
 let searchTab = null;

@@ -1723,7 +1723,7 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
   text-decoration: none;
 }
 #toc a.is-active {
-  color: #111827;
+  color: var(--accent, #009dff);
 }
 #compact-toc-links a {
   padding-left: calc(var(--toc-depth, 0) * 12px);
@@ -1736,7 +1736,7 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
   overflow: visible;
 }
 .toc-line-track path {
-  stroke: #e2e7ed;
+  stroke: #eef1f4;
   stroke-width: 1.5;
 }
 .toc-line-active {
@@ -1745,7 +1745,7 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
   transition: clip-path 150ms cubic-bezier(0.4, 0, 0.2, 1), opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .toc-line-active path {
-  stroke: #111827;
+  stroke: var(--accent, #009dff);
   stroke-width: 1.5;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1763,7 +1763,7 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
   color: #f8fafc;
 }
 :root[data-theme="dark"] .toc-line-track path {
-  stroke: #2c323c;
+  stroke: #22272f;
 }
 :root[data-theme="dark"] .toc-line-active path {
   stroke: #f8fafc;
@@ -1783,37 +1783,6 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 
 .figma-inline-fallback {
   display: none;
-}
-
-@media (min-width: 1200px) {
-  /* div.layout 3단 그리드(288px | 768px | 224px)를 유지하고 3번째 컬럼(.toc)에 Figma 라이브 카드를 배치 */
-  body.has-figma .toc {
-    position: static;
-    top: auto;
-    height: auto;
-    align-self: stretch;
-  }
-  body.has-figma .toc-box {
-    margin-bottom: 24px;
-  }
-  body.has-figma .figma-rail {
-    position: relative;
-    /* 왼쪽 메뉴(288px)와 본문(768px) 위치는 유지하고 오른쪽 빈 여백만큼만 확장 */
-    width: clamp(224px, calc(224px + (100vw - 1424px) / 2 - 16px), 520px);
-  }
-  body.has-figma .figma-rail-group {
-    position: absolute;
-    left: 0;
-    right: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  body.has-figma.is-wide-view .figma-inline-fallback {
-    display: block;
-    max-width: 560px;
-    margin: 16px 0;
-  }
 }
 
 @media (max-width: 1199px) {
@@ -1921,107 +1890,6 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
   border: 0;
   background: transparent;
 }
-.figma-card-foot {
-  padding: 6px 8px;
-  border-top: 1px solid #eef2f6;
-  background: #fff;
-  color: #6b7280;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-/* 크게 보기 모달 */
-.figma-dialog {
-  position: fixed;
-  inset: 16px;
-  margin: 0;
-  box-sizing: border-box;
-  width: calc(100vw - 32px);
-  max-width: none;
-  height: calc(100dvh - 32px);
-  max-height: none;
-  padding: 0;
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  background: #fff;
-  color: #172033;
-  overflow: hidden;
-}
-.figma-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-.figma-dialog::backdrop {
-  background: #0f172aaa;
-}
-.figma-dialog-toolbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  background: #fff;
-}
-.figma-dialog-toolbar strong {
-  min-width: 0;
-  font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.figma-dialog-actions {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.figma-dialog-counter {
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 600;
-}
-.figma-dialog-link {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: #374151;
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.figma-dialog-link:hover {
-  background: #f3f4f6;
-  text-decoration: none;
-}
-.figma-dialog-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.figma-dialog-live-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: #f1f5f9;
-}
-.figma-dialog-iframe {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: transparent;
-}
 
 /* Page width controls share the fixed tab bar in both reading modes. */
 .tab-bar { display:flex; align-items:center; gap:16px; max-width:1280px; margin:auto; height:44px; }
@@ -2043,7 +1911,6 @@ body.is-wide-collapsed .wide-nav-right { top:calc(var(--site-header-height) + 29
 .mini-toc-lines { display:flex; flex-direction:column; align-items:flex-end; gap:7px; max-height:40vh; overflow:hidden; width:28px; }
 .mini-toc-lines i { display:block; width:14px; height:2px; flex:none; background:#d1d5db; border-radius:2px; }
 .mini-toc-lines i.is-current-section { width:26px; background:var(--accent,#009dff); }
-#toc a.is-current-section { color:var(--accent,#009dff); border-left:2px solid currentColor; }
 body.is-wide-collapsed .toc.is-overlay-open { top:calc(var(--site-header-height) + 21px); right:16px; max-height:60vh; }
 @media(max-width:1328px) { .tab-bar { margin:0 24px; } }
 @media(max-width:1199px) { .layout { grid-template-columns:230px minmax(0,1fr) 232px; } }
@@ -2070,8 +1937,7 @@ main { padding-top:28px; }
 .folder-children { border-left:0; }
 .toc { padding-top:28px; }
 .toc .eyebrow { margin-bottom:8px; }
-#toc { border-left:1px solid #ecedef; }
-#toc a { margin:0 0 0 -1px; padding:6px 12px; border-left:2px solid transparent; font-size:13.5px; line-height:1.4; }
+#toc a { margin:0; padding:6px 12px; font-size:13.5px; line-height:1.4; }
 /* Divider after the document-list button: a separate 18px line, as in the design. */
 body.is-wide-collapsed .tab-bar .wide-nav-left { display:flex; align-items:center; gap:12px; }
 .tab-bar .wide-nav-left::after { content:""; flex:none; width:1px; height:18px; margin-right:4px; background:#e5e7eb; }
@@ -2755,4 +2621,310 @@ body.is-wide-collapsed .toc.is-overlay-open #toc { max-height:min(420px, calc(10
 :root[data-theme="dark"] .assistant-history-delete:hover {
   background: #3b1820;
   color: #fb7185;
+}
+
+/* 테마 스위치는 아래 탭 줄의 더보기 버튼과 같은 오른쪽 끝에 맞춘다. */
+.site-header .header-actions {
+  margin-left: auto;
+}
+
+/* 표: 열 구분선, 가로 스크롤 없이 화면 너비에 맞춰 줄바꿈 */
+article .table-scroll :is(th, td) + :is(th, td) {
+  border-left: 1px solid #ecedef;
+}
+:root[data-theme="dark"] article .table-scroll > table,
+:root[data-theme="dark"] article .table-scroll td,
+:root[data-theme="dark"] article .table-scroll :is(th, td) + :is(th, td) {
+  border-color: var(--line);
+}
+.table-scroll {
+  overflow-x: visible;
+}
+article .table-scroll > table {
+  width: 100%;
+  max-width: 100%;
+}
+article .table-scroll :is(th, td),
+article .table-scroll .table-compact-cell {
+  max-width: none;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+article .table-scroll :is(th, td) :is(code, a) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+/* 문서 전체는 가로로 스크롤되지 않는다. */
+html,
+body {
+  overflow-x: clip;
+}
+main,
+article {
+  min-width: 0;
+  max-width: 100%;
+}
+article :is(img, video, iframe) {
+  max-width: 100%;
+  height: auto;
+}
+@media (max-width: 700px) {
+  article .table-scroll :is(th, td) {
+    padding: 8px 6px;
+  }
+}
+
+/* 모바일: 본문 아래로 떨어지는 "이 페이지에서" 목차는 숨기고 목차 버튼으로만 연다. */
+@media (max-width: 700px) {
+  .toc:not(.is-overlay-open) {
+    display: none !important;
+  }
+  .compact-toc:not([hidden]) {
+    position: absolute;
+    z-index: 20;
+    top: 18px;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  #breadcrumb {
+    padding-right: 76px;
+  }
+}
+
+/* ── Figma 연결 문서: 목차는 오른쪽 열 위에 고정, 디자인 카드는 연결된 섹션 옆 ── */
+.figma-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  /* 왼쪽 메뉴와 본문 위치는 유지하고 오른쪽 빈 여백만큼만 넓힌다(기존 카드 너비). */
+  width: clamp(224px, calc(224px + (100vw - 1424px) / 2 - 16px), 520px);
+  height: 0;
+  pointer-events: none;
+}
+@media (min-width: 1200px) {
+  body.has-figma:not(.is-wide-collapsed) .toc {
+    position: static;
+    top: auto;
+    height: auto;
+    align-self: stretch;
+  }
+  body.has-figma:not(.is-wide-collapsed) .toc-box {
+    position: sticky;
+    top: calc(var(--site-header-height) + 24px);
+    z-index: 2;
+    max-height: 380px;
+    padding-bottom: 12px;
+    background: #fff;
+  }
+  body.has-figma:not(.is-wide-collapsed) .toc-frame {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  body.has-figma.is-wide-collapsed .figma-inline-fallback {
+    display: block;
+    max-width: 560px;
+    margin: 16px 0;
+  }
+}
+@media (max-width: 1199px) {
+  .figma-rail { display: none !important; }
+}
+body.is-wide-collapsed .figma-rail { display: none !important; }
+
+.figma-rail-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: auto;
+  transition: opacity 150ms ease, visibility 150ms;
+}
+.figma-rail-slot.is-behind {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* 크게 보기 */
+.figma-dialog {
+  width: min(1080px, calc(100vw - 64px));
+  max-width: none;
+  height: min(760px, calc(100dvh - 64px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f2328;
+  overflow: hidden;
+  box-shadow: 0 24px 60px #0f172a40;
+}
+.figma-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.figma-dialog::backdrop {
+  background: #0f172a8c;
+}
+.figma-dialog-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 48px;
+  padding: 0 10px 0 16px;
+}
+.figma-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.figma-dialog-title .figma-logo {
+  color: #6b7280;
+}
+.figma-dialog-title strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.figma-dialog-counter {
+  flex: none;
+  color: #9ca3af;
+  font-size: 12px;
+}
+.figma-dialog-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.figma-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+}
+.figma-dialog-icon[hidden] {
+  display: none;
+}
+.figma-dialog-icon:hover {
+  background: #f3f4f6;
+  color: #1f2328;
+}
+.figma-dialog-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #2c2c2c;
+}
+.figma-dialog-stage .figma-loading {
+  color: #9ca3af;
+}
+.figma-dialog-iframe {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.figma-dialog-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #1f2328;
+  box-shadow: 0 2px 10px #0000004d;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.figma-dialog-prev { left: 16px; }
+.figma-dialog-next { right: 16px; }
+.figma-dialog-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.figma-dialog-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  color: #8b929c;
+  font-size: 12px;
+}
+.figma-dialog-foot[hidden] {
+  display: none;
+}
+.figma-dialog-section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent, #009dff);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.figma-dialog-section:hover {
+  text-decoration: underline;
+}
+
+:root[data-theme="dark"] body.has-figma .toc-box { background: #111317; }
+:root[data-theme="dark"] .figma-dialog {
+  border-color: var(--line);
+  background: #161920;
+  color: #e6eaf0;
+}
+:root[data-theme="dark"] .figma-dialog-title strong { color: #f3f5f7; }
+:root[data-theme="dark"] .figma-dialog-icon:hover { background: #232833; color: #f3f5f7; }
+
+/* 문서 목록 버튼: 아이콘만, 탭 글자와 같은 색·같은 줄 */
+.tab-bar .wide-nav-left button {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -7px;
+  padding: 0;
+  color: #858b93;
+  /* 탭 글자(아래 2px 밑줄 포함) 가운데와 아이콘 가운데를 맞춘다. */
+  transform: translateY(-2px);
+}
+:root[data-theme="dark"] .tab-bar .wide-nav-left button {
+  color: #8b95a5;
+}
+
+/* 최상단·최하단에서 더 당길 때(고무줄 스크롤) 페이지만 밀리고 고정된 Figma 카드는 남아
+   목차 뒤로 들어가 보이므로, Figma 카드를 오른쪽에 두는 문서에서는 당김 효과를 끈다. */
+html:has(body.has-figma:not(.is-wide-collapsed)) {
+  overscroll-behavior-y: none;
+}
+@media (max-width: 1199px) {
+  html:has(body.has-figma) {
+    overscroll-behavior-y: auto;
+  }
 }
