@@ -1285,8 +1285,8 @@ test('document actions show icons, share the page and close outside', async ({ p
   const github = page.getByRole('link', { name: 'GitHub 저장소 바로가기' });
   await expect(github).toHaveAttribute('href', 'https://github.com/example/docs');
   await expect(github).toHaveCSS('text-decoration-line', 'none');
-  await expect(page.locator('.document-actions-menu svg')).toHaveCount(5);
-  await expect(page.locator('.document-actions-menu > :not([role=separator])')).toHaveText(['문서 다운로드', '댓글 모두 보기', '공유하기', '화면 너비에 맞추기', 'GitHub 저장소 바로가기']);
+  await expect(page.locator('.document-actions-menu svg')).toHaveCount(7);
+  await expect(page.locator('.document-actions-menu > :not([role=separator])')).toHaveText(['Markdown 복사', '문서 다운로드', '댓글 모두 보기', '공유하기', '화면 너비에 맞추기', 'GitHub 저장소 바로가기']);
   await expect(page.locator('.document-actions-divider')).toBeVisible();
   const gap = await page.locator('.document-actions-menu').evaluate((menu) => menu.getBoundingClientRect().top - menu.previousElementSibling.getBoundingClientRect().bottom);
   expect(gap).toBe(8);
