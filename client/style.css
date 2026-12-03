@@ -1697,6 +1697,78 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 .assistant-history-empty strong { color: #191919; font-size: 16px; }
 .assistant-history-empty p { margin: 6px 0 0; color: #6b7280; font-size: 13px; line-height: 1.6; }
 
+/* 계단식 목차(TOC) SVG 선 인터랙션 */
+#toc {
+  position: relative;
+}
+#toc a {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 6px 0 6px calc(14px + var(--toc-depth, 0) * 12px);
+  color: #7d8289;
+  font-size: 13px;
+  line-height: 20px;
+  text-decoration: none;
+  transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+#toc a:first-of-type {
+  padding-top: 0;
+}
+#toc a:last-of-type {
+  padding-bottom: 0;
+}
+#toc a:hover {
+  color: #1f2328;
+  text-decoration: none;
+}
+#toc a.is-active {
+  color: #111827;
+}
+#compact-toc-links a {
+  padding-left: calc(var(--toc-depth, 0) * 12px);
+}
+.toc-line-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.toc-line-track path {
+  stroke: #e2e7ed;
+  stroke-width: 1.5;
+}
+.toc-line-active {
+  opacity: 0;
+  clip-path: inset(0px 0px 100% 0px);
+  transition: clip-path 150ms cubic-bezier(0.4, 0, 0.2, 1), opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.toc-line-active path {
+  stroke: #111827;
+  stroke-width: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toc-line-active {
+    transition: none;
+  }
+}
+:root[data-theme="dark"] #toc a {
+  color: #858e9b;
+}
+:root[data-theme="dark"] #toc a:hover {
+  color: #d6dde7;
+}
+:root[data-theme="dark"] #toc a.is-active {
+  color: #f8fafc;
+}
+:root[data-theme="dark"] .toc-line-track path {
+  stroke: #2c323c;
+}
+:root[data-theme="dark"] .toc-line-active path {
+  stroke: #f8fafc;
+}
+
 /* Figma 우측 3번째 컬럼(목차 컬럼) 라이브 레일 및 확대 모달 */
 .toc-box {
   display: flex;

@@ -2,6 +2,7 @@ import { renderApiReference } from "./api-reference/page.js";
 import { searchDocuments, matchRanges, matchesRow } from "./search.js";
 import { initAssistant } from "./assistant.js";
 import { attachComments } from "./comments.js";
+import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
 
@@ -726,6 +727,7 @@ async function renderSpreadsheet(doc) {
 }
 
 function render() {
+  unmountTocIndicator();
   unmountFigmaPanel();
   $("#header-document-actions").replaceChildren();
   closeWideNav();
@@ -879,6 +881,10 @@ function render() {
   for (const heading of current.toc.filter((item) => item.level > 1)) {
     const link = el("a", heading.title);
     link.href = route(current.id, heading.anchor);
+    const depth = Math.max(0, heading.level - 2);
+    link.dataset.tocAnchor = heading.anchor;
+    link.dataset.tocDepth = String(depth);
+    link.style.setProperty("--toc-depth", String(depth));
     link.style.paddingLeft = `${12 + Math.max(0, heading.level - 2) * 12}px`;
     $("#toc").append(link);
   }
@@ -887,6 +893,7 @@ function render() {
   $(".mini-toc-lines").replaceChildren(...[...$("#toc").children].map(() => el("i")));
   updateReadingSection();
   $('#compact-toc-links').replaceChildren(...[...$('#toc').children].map((link) => link.cloneNode(true)));
+  mountTocIndicator($("#toc"), $("#article"));
   requestAnimationFrame(updateTocFades);
   $('.compact-toc').hidden = !$('#toc').children.length;
   const siblings = site.documents.filter((doc) => doc.tab === activeTab);
