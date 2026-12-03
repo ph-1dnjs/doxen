@@ -9,6 +9,8 @@ import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
 initTheme();
 
 const $ = (selector) => document.querySelector(selector);
+// #toc에는 목차 표시용 SVG도 들어가므로 링크만 고른다.
+const tocLinks = () => [...document.querySelectorAll("#toc > a")];
 const el = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -888,14 +890,14 @@ function render() {
     link.style.paddingLeft = `${12 + Math.max(0, heading.level - 2) * 12}px`;
     $("#toc").append(link);
   }
-  $(".toc").hidden = !$("#toc").children.length;
+  $(".toc").hidden = !tocLinks().length;
   $(".wide-nav-right").hidden = $(".toc").hidden;
-  $(".mini-toc-lines").replaceChildren(...[...$("#toc").children].map(() => el("i")));
+  $(".mini-toc-lines").replaceChildren(...tocLinks().map(() => el("i")));
   updateReadingSection();
-  $('#compact-toc-links').replaceChildren(...[...$('#toc').children].map((link) => link.cloneNode(true)));
+  $('#compact-toc-links').replaceChildren(...tocLinks().map((link) => link.cloneNode(true)));
   mountTocIndicator($("#toc"), $("#article"));
   requestAnimationFrame(updateTocFades);
-  $('.compact-toc').hidden = !$('#toc').children.length;
+  $('.compact-toc').hidden = !tocLinks().length;
   const siblings = site.documents.filter((doc) => doc.tab === activeTab);
   const index = siblings.indexOf(current);
   for (const [label, doc] of [
@@ -1110,7 +1112,7 @@ dialog.addEventListener("click", (event) => {
   }
 });
 function updateReadingSection() {
-  const links = [...$("#toc").children];
+  const links = tocLinks();
   const available = document.documentElement.scrollHeight - innerHeight;
   let active = 0;
   const headerBottom = $(".site-header").getBoundingClientRect().bottom + 24;
