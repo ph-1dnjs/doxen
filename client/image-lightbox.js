@@ -2,13 +2,6 @@ const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
 
-const EXPAND_ICON =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
-const SHRINK_ICON =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6m10-10h-6V4m0 6 7-7M3 21l7-7"/></svg>';
-const CLOSE_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-
 export function clampZoom(value, min = MIN_ZOOM, max = MAX_ZOOM) {
   const num = Number(value);
   if (!Number.isFinite(num)) return 1;
@@ -38,8 +31,8 @@ function ensureModal() {
         <strong class="image-lightbox-caption"></strong>
       </div>
       <div class="media-viewer-actions">
-        <button type="button" data-fullscreen aria-label="전체화면" title="전체화면">${EXPAND_ICON}</button>
-        <button type="button" data-close aria-label="닫기" title="닫기 (Esc)">${CLOSE_ICON}</button>
+        <button type="button" data-fullscreen aria-label="전체화면" title="전체화면"><span class="media-viewer-icon media-viewer-icon-fullscreen" aria-hidden="true"></span></button>
+        <button type="button" data-close aria-label="닫기" title="닫기 (Esc)"><span class="media-viewer-icon media-viewer-icon-close" aria-hidden="true"></span></button>
       </div>
     </div>
     <div class="media-viewer-body">
@@ -109,7 +102,6 @@ function ensureModal() {
     const label = ownsFullscreen ? "전체화면 종료" : "전체화면";
     fullscreenBtn.setAttribute("aria-label", label);
     fullscreenBtn.title = label;
-    fullscreenBtn.innerHTML = ownsFullscreen ? SHRINK_ICON : EXPAND_ICON;
   };
   document.addEventListener("fullscreenchange", fullscreenChanged);
 
