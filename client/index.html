@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
+    <script>(function(){try{var m=localStorage.getItem("doxen:theme");if(m!=="light"&&m!=="dark")m="system";var d=m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme:dark)").matches);var t=d?"dark":"light";document.documentElement.dataset.themeMode=m;document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch{}})()</script>
     <title>Doxen</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./fonts.css" />
@@ -18,7 +19,7 @@
         ><span id="site-title">Doxen</span></a
       ><button id="open-search" class="search-trigger">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="search-label">검색...</span><kbd>⌘ / Ctrl K</kbd></button
-      ><span class="header-label"></span>
+      ><div class="header-actions"><div id="theme-switcher" class="theme-switcher" role="group" aria-label="화면 테마"><button type="button" data-theme-mode="system" aria-label="시스템 설정" title="시스템 설정" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M12 16v4"/><path d="M8 20c2.2-1.2 5.8-1.2 8 0"/></svg></button><button type="button" data-theme-mode="light" aria-label="라이트 모드" title="라이트 모드" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button><button type="button" data-theme-mode="dark" aria-label="다크 모드" title="다크 모드" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.4A8.5 8.5 0 0 1 9.6 3.8a8.5 8.5 0 1 0 10.6 10.6Z"/></svg></button></div></div>
     </header>
     <nav id="tabs" aria-label="문서 탭"></nav>
     </div>

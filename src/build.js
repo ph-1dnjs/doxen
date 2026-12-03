@@ -59,7 +59,7 @@ export async function siteFiles(config, dev = false, options = {}) {
       `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="${config.icon.background}"/><text x="16" y="16" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="${config.icon.color}">${initial.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</text></svg>`,
     ),
   );
-  for (const name of ["index.html", "app.js", "style.css", "search.js", "comments.js", "assistant.js"])
+  for (const name of ["index.html", "app.js", "style.css", "search.js", "comments.js", "assistant.js", "theme.js"])
     files.set(`/${name}`, await readFile(path.join(client, name)));
   for (const output of (await getPresentationAssets()).outputFiles) {
     const name = path.relative(path.join(client, "generated"), output.path).split(path.sep).join("/");
@@ -78,9 +78,13 @@ export async function siteFiles(config, dev = false, options = {}) {
   const theme = config.color
     ? `;--accent:${config.color};--accent-soft:color-mix(in srgb, ${config.color} 8%, white);--accent-border:color-mix(in srgb, ${config.color} 40%, white);--accent-highlight:color-mix(in srgb, ${config.color} 25%, white)`
     : "";
+  const darkTheme = config.color
+    ? `;--accent-soft:color-mix(in srgb, ${config.color} 16%, #181b21);--accent-border:color-mix(in srgb, ${config.color} 45%, #2a303a);--accent-highlight:color-mix(in srgb, ${config.color} 32%, #181b21)`
+    : "";
+  const darkIcon = `--icon-background:color-mix(in srgb, ${config.icon.background} 22%, #181b21);--icon-color:color-mix(in srgb, ${config.icon.color} 45%, #f3f5f7);--icon-border:color-mix(in srgb, ${config.icon.border} 42%, #2a303a)`;
   html = html.replace(
     "</head>",
-    `<style>:root{--icon-background:${config.icon.background};--icon-color:${config.icon.color};--icon-border:${config.icon.border}${theme}}</style></head>`,
+    `<style>:root{--icon-background:${config.icon.background};--icon-color:${config.icon.color};--icon-border:${config.icon.border}${theme}}:root[data-theme="dark"]{${darkIcon}${darkTheme}}</style></head>`,
   );
   html = html.replace(
     "<title>Doxen</title>",

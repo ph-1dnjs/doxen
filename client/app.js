@@ -2,6 +2,9 @@ import { renderApiReference } from "./api-reference/page.js";
 import { searchDocuments, matchRanges, matchesRow } from "./search.js";
 import { initAssistant } from "./assistant.js";
 import { attachComments } from "./comments.js";
+import { initTheme } from "./theme.js";
+
+initTheme();
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, text, className) => {
