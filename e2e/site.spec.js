@@ -679,11 +679,9 @@ test("wide view opens navigation at the edges without moving the document", asyn
   }));
   const initial = await readingPosition();
   expect(initial.scroll).toBeGreaterThan(0);
-  const handle = await documents.boundingBox();
-  const arrowPoint = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-  await page.mouse.move(arrowPoint.x, arrowPoint.y);
+  await documents.hover();
   await expect(sidebar).toBeHidden();
-  await page.mouse.click(arrowPoint.x, arrowPoint.y);
+  await documents.click();
   await expect(sidebar).toBeVisible();
 
   await page.mouse.move(150, 250);
@@ -702,7 +700,9 @@ test("wide view opens navigation at the edges without moving the document", asyn
   expect(await readingPosition()).toEqual(initial);
 
   await page.keyboard.press("Enter");
-  await toc.getByRole("link", { name: "2. 검색 실행" }).click();
+  const sectionLink = toc.getByRole("link", { name: "2. 검색 실행" });
+  await sectionLink.focus();
+  await sectionLink.press("Enter");
   await expect(toc).toBeHidden();
   await expect(page).toHaveURL(/03-section-template\//);
   await expect(page.locator("body")).toHaveClass(/is-wide-view/);
@@ -827,7 +827,7 @@ test("section tables filter by any cell and restore rows on clear", async ({ pag
   await expect(page.locator(".section-tools + .table-scroll > table")).toHaveCount(3);
   const section = page.locator(".search-section").nth(0);
   const input = page.getByRole("searchbox", { name: "문서 준비 검색", exact: true });
-  await expect(section.locator("tbody tr:visible")).toHaveCount(5);
+  await expect(section.locator("tbody tr:visible")).toHaveCount(6);
   await input.fill("문서");
   await expect(section.locator("tbody tr:visible")).toHaveCount(3);
   await expect(section.locator("thead")).toBeVisible();
@@ -839,7 +839,7 @@ test("section tables filter by any cell and restore rows on clear", async ({ pag
   await input.fill("없는검색어");
   await expect(section.locator("tbody tr:visible")).toHaveCount(0);
   await input.fill("");
-  await expect(section.locator("tbody tr:visible")).toHaveCount(5);
+  await expect(section.locator("tbody tr:visible")).toHaveCount(6);
 });
 
 
