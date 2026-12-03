@@ -78,9 +78,9 @@ for (const edge of document.querySelectorAll(".wide-nav-edge")) {
       }
     });
   }
-  button.addEventListener("click", () => {
+  button.addEventListener("click", (event) => {
     if (wideNav === navigation && wideNavPinned) closeWideNav();
-    else open(panel.id === "document-sidebar");
+    else open(panel.id === "document-sidebar" || event.detail === 0);
   });
   panel.addEventListener("click", (event) => {
     if (wideNav === navigation && event.target.closest("a") &&

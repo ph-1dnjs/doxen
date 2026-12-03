@@ -660,6 +660,7 @@ test("wide view folds panels at the width boundary and preserves the reading anc
 });
 
 test("wide view opens navigation at the edges without moving the document", async ({ page }) => {
+  page.setDefaultTimeout(5000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1200, height: 850 });
   await page.goto("./#/guide%2F03-section-template");
@@ -700,6 +701,11 @@ test("wide view opens navigation at the edges without moving the document", asyn
   expect(await readingPosition()).toEqual(initial);
 
   await page.keyboard.press("Enter");
+  await expect(toc).toBeVisible();
+  // Keyboard-opened navigation must survive the mouse-leave close delay.
+  await page.mouse.move(700, 400);
+  await page.waitForTimeout(350);
+  await expect(toc).toBeVisible();
   const sectionLink = toc.getByRole("link", { name: "2. 검색 실행" });
   await sectionLink.focus();
   await sectionLink.press("Enter");
