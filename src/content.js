@@ -13,15 +13,20 @@ import { extractFigmaSource, parseFigmaUrl } from "./figma.js";
 
 const execFileAsync = promisify(execFile);
 
-async function modificationInfo(file, root) {
+async function modificationInfo(file, { root, repository }) {
   try {
     const { stdout } = await execFileAsync("git", ["log", "-1", "--format=%H%n%aI%n%an", "--follow", "--", file], { cwd: root });
     const [commit, date, author] = stdout.trim().split("\n");
     if (date) {
-      const { stdout: shallowPath } = await execFileAsync("git", ["rev-parse", "--git-path", "shallow"], { cwd: root });
-      const boundaries = await readFile(path.resolve(root, shallowPath.trim()), "utf8").catch(() => "");
-      if (!boundaries.split(/\s+/).includes(commit)) return { date, author };
-      return {};
+      const { stdout: gitPaths } = await execFileAsync("git", ["rev-parse", "--git-path", "shallow", "--show-prefix"], { cwd: root });
+      const [shallowPath, prefix] = gitPaths.split("\n");
+      const boundaries = await readFile(path.resolve(root, shallowPath), "utf8").catch(() => "");
+      if (boundaries.split(/\s+/).includes(commit)) return {};
+      if (!repository) return { date, author };
+      const filePath = prefix + path.relative(root, file).split(path.sep).join("/");
+      const fragment = createHash("sha256").update(filePath).digest("hex");
+      const repo = repository.replace(/\/$/, "").replace(/\.git$/, "");
+      return { date, author, diffUrl: `${repo}/commit/${commit}#diff-${fragment}` };
     }
   } catch {
     // Files outside Git or environments without Git use the filesystem timestamp.
@@ -86,7 +91,7 @@ export async function collectSite(config) {
     throw new Error("README.md는 설정 파일 하위에 있어야 합니다.");
   const home = homeSource === null ? null : {
     id: "__home", path: "README.md", file: homeFile,
-    modified: await modificationInfo(homeFile, config.root), source: homeSource,
+    modified: await modificationInfo(homeFile, config), source: homeSource,
   };
   for (const tab of config.tabs) {
     for (const file of await walk(tab.dir)) {
@@ -96,7 +101,7 @@ export async function collectSite(config) {
         tab: tab.slug,
         path: relative,
         file,
-        modified: await modificationInfo(file, config.root),
+        modified: await modificationInfo(file, config),
         source: await readFile(file, /\.xlsx$/i.test(file) ? undefined : "utf8"),
       });
     }
