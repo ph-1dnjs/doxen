@@ -1,4 +1,5 @@
 import http from "node:http";
+import { previewComments } from "./preview-comments.js";
 import path from "node:path";
 import { watch } from "chokidar";
 import { loadConfig } from "./config.js";
@@ -24,13 +25,16 @@ const types = {
   ".mjs": "text/javascript; charset=utf-8",
 };
 
-export async function dev(cwd, configPath, port = 4173) {
+export async function dev(cwd, configPath, port = 4173, { commentsPreview = process.env.DOXEN_PREVIEW_COMMENTS === "1" } = {}) {
   let config = await loadConfig(cwd, configPath);
   let files = await siteFiles(config, true);
   let currentError = "";
   const clients = new Set();
+  const commentPreview = commentsPreview ? previewComments(() => JSON.parse(files.get("/site.json"))) : null;
   const server = http.createServer((req, res) => {
-    const pathname = new URL(req.url, "http://localhost").pathname;
+    const url = new URL(req.url, "http://localhost");
+    const pathname = url.pathname;
+    if (pathname === "/__doxen/comments" && commentPreview) return void commentPreview(req, res, url);
     if (pathname === "/__events") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream",

@@ -3,6 +3,10 @@ import { searchDocuments, matchRanges, matchesRow } from "./search.js";
 import { initAssistant } from "./assistant.js";
 import { attachComments } from "./comments.js";
 import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
+import { initTheme } from "./theme.js";
+import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
+
+initTheme();
 
 const $ = (selector) => document.querySelector(selector);
 const el = (tag, text, className) => {
@@ -37,11 +41,13 @@ let wideNavTimer;
 function closeWideNav() {
   clearTimeout(wideNavTimer);
   if (!wideNav) return;
+  $(".wide-nav-backdrop").hidden = true;
   wideNav.panel.classList.remove("is-overlay-open");
   wideNav.button.setAttribute("aria-expanded", "false");
   wideNav = undefined;
   wideNavPinned = false;
 }
+$(".wide-nav-close").onclick = closeWideNav;
 for (const edge of document.querySelectorAll(".wide-nav-edge")) {
   const button = edge.querySelector("button");
   const panel = document.getElementById(button.getAttribute("aria-controls"));
@@ -52,10 +58,11 @@ for (const edge of document.querySelectorAll(".wide-nav-edge")) {
     wideNav = navigation;
     wideNavPinned = pinned;
     panel.classList.add("is-overlay-open");
+    $(".wide-nav-backdrop").hidden = panel.id !== "document-sidebar";
     button.setAttribute("aria-expanded", "true");
   };
   edge.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "mouse") return;
+    if (event.pointerType !== "mouse" || panel.id === "document-sidebar") return;
     clearTimeout(wideNavTimer);
     if (wideNav !== navigation && !wideNavPinned) {
       wideNavTimer = setTimeout(() => open(false), 180);
@@ -70,19 +77,14 @@ for (const edge of document.querySelectorAll(".wide-nav-edge")) {
       clearTimeout(wideNavTimer);
       if (wideNav === navigation && !wideNavPinned) {
         wideNavTimer = setTimeout(() => {
-          if (!contains(document.activeElement)) closeWideNav();
+          if (panel.id === "document-toc" || !contains(document.activeElement)) closeWideNav();
         }, 250);
       }
     });
   }
-  button.addEventListener("keydown", (event) => {
-    if ((event.key !== "Enter" && event.key !== " ") || event.repeat) return;
-    event.preventDefault();
+  button.addEventListener("click", (event) => {
     if (wideNav === navigation && wideNavPinned) closeWideNav();
-    else {
-      open(true);
-      panel.querySelector("a")?.focus({ preventScroll: true });
-    }
+    else open(panel.id === "document-sidebar" || event.detail === 0);
   });
   panel.addEventListener("click", (event) => {
     if (wideNav === navigation && event.target.closest("a") &&
@@ -102,7 +104,7 @@ document.addEventListener("keydown", (event) => {
   button.focus({ preventScroll: true });
 });
 
-function toggleWideView(control) {
+function captureReadingPosition() {
   const scrollTop = window.scrollY;
   const anchor = scrollTop > 0 && [...$("#article").querySelectorAll(
     "h1, h2, h3, h4, h5, h6, p, li, pre, tr, img, hr",
@@ -110,14 +112,34 @@ function toggleWideView(control) {
     const bounds = element.getBoundingClientRect();
     return bounds.height > 0 && bounds.bottom > 0 && bounds.top < window.innerHeight;
   });
-  const top = anchor ? anchor.getBoundingClientRect().top : 0;
-  const enabled = document.body.classList.toggle("is-wide-view");
-  if (!enabled) closeWideNav();
-  control.setAttribute("aria-checked", String(enabled));
+  return { anchor, top: anchor ? anchor.getBoundingClientRect().top : 0, scrollTop };
+}
+function restoreReadingPosition(position) {
   window.scrollTo({
-    top: anchor ? window.scrollY + anchor.getBoundingClientRect().top - top : scrollTop,
+    top: position.anchor?.isConnected ? window.scrollY + position.anchor.getBoundingClientRect().top - position.top : position.scrollTop,
     behavior: "instant",
   });
+}
+function syncWidePanels() {
+  const collapsed = document.body.classList.contains("is-wide-view") && document.documentElement.clientWidth < 1952;
+  document.body.classList.toggle("is-wide-collapsed", collapsed);
+  closeWideNav();
+}
+let readingPosition;
+window.addEventListener("scroll", () => { readingPosition = captureReadingPosition(); }, { passive: true });
+window.addEventListener("resize", () => {
+  const position = readingPosition;
+  syncWidePanels();
+  if (document.body.classList.contains("is-wide-view") && position) restoreReadingPosition(position);
+  readingPosition = captureReadingPosition();
+});
+function toggleWideView(control) {
+  const position = captureReadingPosition();
+  const enabled = document.body.classList.toggle("is-wide-view");
+  syncWidePanels();
+  control.setAttribute("aria-checked", String(enabled));
+  restoreReadingPosition(position);
+  readingPosition = captureReadingPosition();
 }
 
 function clearMarks(root, selector = "mark[data-hit]") {
@@ -677,7 +699,8 @@ function renderModified(doc) {
   const date = new Date(doc.modified.date);
   if (Number.isNaN(date.getTime())) return;
   const label = `최종 수정 ${date.toLocaleDateString("ko-KR")}${doc.modified.author ? ` · ${doc.modified.author}` : ""}`;
-  $("#article h1").after(el("p", label, "document-modified"));
+  const metadata = el("p", label, "document-modified");
+  $("#article h1").after(metadata);
 }
 
 async function renderSpreadsheet(doc) {
@@ -705,6 +728,8 @@ async function renderSpreadsheet(doc) {
 
 function render() {
   unmountTocIndicator();
+  unmountFigmaPanel();
+  $("#header-document-actions").replaceChildren();
   closeWideNav();
   $(".wide-nav-right").hidden = true;
   document.body.classList.remove('has-comments', 'comment-card-open');
@@ -737,7 +762,7 @@ function render() {
   );
   $("#article").dataset.commentDocument = "";
   if ((!current && !isFolder) || current?.spreadsheet || current?.apiReference)
-    document.body.classList.remove("is-wide-view");
+    document.body.classList.remove("is-wide-view", "is-wide-collapsed");
   document.body.classList.toggle("is-spreadsheet", Boolean(current?.spreadsheet));
   document.body.classList.remove("sheet-fullscreen");
   document.body.classList.toggle("api-page", Boolean(current?.apiReference));
@@ -811,11 +836,12 @@ function render() {
       catch { share.querySelector('span').textContent = '링크 복사에 실패했습니다'; }
     };
     actions.addEventListener('toggle', () => { if (!actions.open) share.querySelector('span').textContent = '공유하기'; });
-    const github = site.repository ? el("a") : el("button");
-    if (site.repository) { github.href = site.repository; github.target = "_blank"; github.rel = "noopener noreferrer"; }
+    const githubUrl = current.modified?.diffUrl || site.repository;
+    const github = githubUrl ? el("a") : el("button");
+    if (githubUrl) { github.href = githubUrl; github.target = "_blank"; github.rel = "noopener noreferrer"; }
     else { github.type = "button"; github.disabled = true; github.title = "GitHub 저장소가 설정되지 않았습니다"; }
     github.className = "document-github";
-    github.innerHTML = `${icon('<path d="M5 19.5V5a2 2 0 0 1 2-2h12v17H7.5A2.5 2.5 0 0 0 5 22m0-2.5A2.5 2.5 0 0 1 7.5 17H19"/>')}<span>GitHub 저장소 바로가기</span><svg class="document-external-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9"/><path d="M19 14v5H5V5h5"/></svg>`;
+    github.innerHTML = `${icon('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10M18 8a7 7 0 0 1-7 7H6"/>')}<span>GitHub 저장소 바로가기</span>`;
     if (current.markdown) {
       const download = el("a", undefined, "document-download");
       download.href = current.markdown; download.download = current.path.split("/").at(-1);
@@ -827,7 +853,7 @@ function render() {
     wideView.type = "button";
     wideView.setAttribute("role", "switch");
     wideView.setAttribute("aria-checked", String(document.body.classList.contains("is-wide-view")));
-    wideView.innerHTML = `${icon('<path d="M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4"/>')}<span>전체 너비</span><span class="wide-view-switch" aria-hidden="true"></span>`;
+    wideView.innerHTML = `${icon('<path d="M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4"/>')}<span>화면 너비에 맞추기</span><span class="wide-view-switch" aria-hidden="true"></span>`;
     wideView.onclick = () => {
       if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         toggleWideView(wideView);
@@ -840,7 +866,7 @@ function render() {
     menu.append(allComments, share, wideView);
     const divider = el("div", undefined, "document-actions-divider"); divider.setAttribute("role", "separator");
     menu.append(divider, github);
-    actions.append(toggle, menu); title.append(actions);
+    actions.append(toggle, menu); $("#header-document-actions").append(actions);
   }
   for (const heading of $("#article").querySelectorAll("h2, h3, h4, h5, h6")) {
     if (/^version\s*:\s*\S+/i.test(heading.textContent.trim()))
@@ -859,10 +885,13 @@ function render() {
     link.dataset.tocAnchor = heading.anchor;
     link.dataset.tocDepth = String(depth);
     link.style.setProperty("--toc-depth", String(depth));
+    link.style.paddingLeft = `${12 + Math.max(0, heading.level - 2) * 12}px`;
     $("#toc").append(link);
   }
   $(".toc").hidden = !$("#toc").children.length;
   $(".wide-nav-right").hidden = $(".toc").hidden;
+  $(".mini-toc-lines").replaceChildren(...[...$("#toc").children].map(() => el("i")));
+  updateReadingSection();
   $('#compact-toc-links').replaceChildren(...[...$('#toc').children].map((link) => link.cloneNode(true)));
   mountTocIndicator($("#toc"), $("#article"));
   requestAnimationFrame(updateTocFades);
@@ -883,6 +912,7 @@ function render() {
     $("#pagination").append(link);
   }
   attachTableSearches();
+  mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);
   const diagrams = [...$("#article").querySelectorAll("pre > code")].filter(
     (code) => code.classList.contains("language-mermaid") ||
@@ -1079,6 +1109,33 @@ dialog.addEventListener("click", (event) => {
       dialog.close();
   }
 });
+function updateReadingSection() {
+  const links = [...$("#toc").children];
+  const available = document.documentElement.scrollHeight - innerHeight;
+  let active = 0;
+  const headerBottom = $(".site-header").getBoundingClientRect().bottom + 24;
+  links.forEach((link, index) => {
+    const anchor = decodeURIComponent(link.hash.split("/").at(-1));
+    const heading = document.getElementById(anchor);
+    // Use the same offset as anchor navigation, including fractional rounding.
+    const anchorTop = heading ? parseFloat(getComputedStyle(heading).scrollMarginTop) || 0 : 0;
+    if (heading && heading.getBoundingClientRect().top <= Math.max(headerBottom, anchorTop) + 1) active = index;
+  });
+  if (available > 0 && scrollY >= available - 1) active = links.length - 1;
+  links.forEach((link, index) => {
+    link.classList.toggle("is-current-section", index === active);
+    if (index === active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".mini-toc-lines i").forEach((line, index) =>
+    line.classList.toggle("is-current-section", index === active));
+}
+window.addEventListener("scroll", updateReadingSection, { passive: true });
+new ResizeObserver(([entry]) => {
+  document.documentElement.style.setProperty("--site-header-height", `${entry.target.getBoundingClientRect().height}px`);
+  updateReadingSection();
+}).observe($(".site-header"));
+
 const updateTocFades = () => {
   const toc = $('#toc');
   const frame = $('.toc-frame');
