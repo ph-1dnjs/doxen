@@ -2928,3 +2928,42 @@ html:has(body.has-figma:not(.is-wide-collapsed)) {
     overscroll-behavior-y: auto;
   }
 }
+
+
+/* 문서 액션 Markdown 복사 아이콘 모핑 */
+.document-copy-markdown .copy-md-icon-stack {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.document-copy-markdown .copy-md-icon-stack svg {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.document-copy-markdown .icon-copy {
+  opacity: 1;
+  transform: scale(1);
+}
+.document-copy-markdown .icon-check {
+  opacity: 0;
+  transform: scale(0.55);
+}
+.document-copy-markdown.is-copied .icon-copy {
+  opacity: 0;
+  transform: scale(0.55);
+}
+.document-copy-markdown.is-copied .icon-check {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .document-copy-markdown .copy-md-icon-stack svg {
+    transition: none;
+  }
+}
