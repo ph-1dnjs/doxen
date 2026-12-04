@@ -10,6 +10,7 @@ import sanitizeHtml from "sanitize-html";
 import readXlsxFile from "read-excel-file/node";
 import { inside } from "./config.js";
 import { highlightCode } from "./highlight.js";
+import { calloutPlugin } from "./callout.js";
 import { extractFigmaSource, parseFigmaUrl } from "./figma.js";
 
 const execFileAsync = promisify(execFile);
@@ -133,6 +134,7 @@ export async function collectSite(config) {
       typographer: false,
       highlight: (code, lang) => highlightCode(code, lang),
     });
+    md.use(calloutPlugin);
     md.inline.ruler.before("html_inline", "explicit_break", (state, silent) => {
       if (state.src[state.pos] !== "<") return false;
       const match = /^<br[ \t]*\/?>/i.exec(state.src.slice(state.pos, state.posMax));
@@ -283,12 +285,14 @@ export async function collectSite(config) {
         "input",
         "button",
         "section",
+        "aside",
         "mark",
         "label",
       ],
       allowedAttributes: {
         ...sanitizeHtml.defaults.allowedAttributes,
         "*": ["class", "id"],
+        aside: ["class", "id", "data-callout"],
         div: ["class", "id", "data-figma-index"],
         a: ["href", "title", "target", "rel", "aria-label"],
         img: ["src", "alt", "title"],
@@ -301,7 +305,7 @@ export async function collectSite(config) {
           "data-figma-select",
           "aria-label",
         ],
-        span: ["class", "aria-live"],
+        span: ["class", "aria-live", "aria-hidden"],
       },
     });
     delete doc.source;
