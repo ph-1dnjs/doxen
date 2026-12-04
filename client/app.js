@@ -7,6 +7,7 @@ import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
 import { enhanceCodeBlocks } from "./code-block.js";
 import { enhanceHeadingAnchors } from "./heading-anchor.js";
+import { enhanceImageLightbox, closeImageLightbox } from "./image-lightbox.js";
 
 initTheme();
 
@@ -737,6 +738,7 @@ async function renderSpreadsheet(doc) {
 
 function render() {
   releaseAnchor?.();
+  closeImageLightbox();
   unmountTocIndicator();
   unmountFigmaPanel();
   $("#header-document-actions").replaceChildren();
@@ -926,6 +928,7 @@ function render() {
   attachTableSearches();
   enhanceCodeBlocks($("#article"));
   enhanceHeadingAnchors($("#article"), current.id);
+  enhanceImageLightbox($("#article"));
   mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);
   const diagrams = [...$("#article").querySelectorAll("pre > code")].filter(
