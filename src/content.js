@@ -9,6 +9,7 @@ import GithubSlugger from "github-slugger";
 import sanitizeHtml from "sanitize-html";
 import readXlsxFile from "read-excel-file/node";
 import { inside } from "./config.js";
+import { highlightCode } from "./highlight.js";
 import { calloutPlugin } from "./callout.js";
 import { extractFigmaSource, parseFigmaUrl } from "./figma.js";
 
@@ -131,6 +132,7 @@ export async function collectSite(config) {
       html: false,
       linkify: true,
       typographer: false,
+      highlight: (code, lang) => highlightCode(code, lang),
     });
     md.use(calloutPlugin);
     md.inline.ruler.before("html_inline", "explicit_break", (state, silent) => {
