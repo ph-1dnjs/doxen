@@ -1418,6 +1418,57 @@ const updateTocFades = () => {
 };
 $('#toc').addEventListener('scroll', updateTocFades);
 new ResizeObserver(updateTocFades).observe($('.toc-frame'));
+function activateDocTab(group, index, { focus = false } = {}) {
+  const tabs = [...group.querySelectorAll(":scope > .doc-tab-list > .doc-tab")];
+  const panels = [...group.querySelectorAll(":scope > .doc-tab-panel")];
+  if (!tabs.length) return;
+  const next = ((index % tabs.length) + tabs.length) % tabs.length;
+  tabs.forEach((tab, idx) => {
+    const active = idx === next;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  panels.forEach((panel, idx) => {
+    const active = idx === next;
+    panel.classList.toggle("is-active", active);
+    panel.hidden = !active;
+  });
+  if (focus) tabs[next]?.focus();
+  updateReadingSection();
+}
+
+$("#article").addEventListener("click", (event) => {
+  const tab = event.target.closest(".doc-tab");
+  if (!tab) return;
+  const group = tab.closest("[data-doc-tabs]");
+  if (!group) return;
+  activateDocTab(group, Number(tab.dataset.tabIndex) || 0);
+});
+
+$("#article").addEventListener("keydown", (event) => {
+  const tab = event.target.closest(".doc-tab");
+  if (!tab) return;
+  const group = tab.closest("[data-doc-tabs]");
+  if (!group) return;
+  const tabs = [...group.querySelectorAll(":scope > .doc-tab-list > .doc-tab")];
+  const currentIndex = tabs.indexOf(tab);
+  if (currentIndex < 0) return;
+  if (event.key === "ArrowRight") {
+    event.preventDefault();
+    activateDocTab(group, currentIndex + 1, { focus: true });
+  } else if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    activateDocTab(group, currentIndex - 1, { focus: true });
+  } else if (event.key === "Home") {
+    event.preventDefault();
+    activateDocTab(group, 0, { focus: true });
+  } else if (event.key === "End") {
+    event.preventDefault();
+    activateDocTab(group, tabs.length - 1, { focus: true });
+  }
+});
+
 window.addEventListener("hashchange", () => {
   if (site) render();
 });
