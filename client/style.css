@@ -2711,9 +2711,6 @@ html,
 body {
   overflow-x: clip;
 }
-html {
-  scrollbar-gutter: stable;
-}
 main,
 article {
   min-width: 0;

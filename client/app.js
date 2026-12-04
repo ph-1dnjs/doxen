@@ -953,6 +953,7 @@ function render() {
     } else {
       window.scrollTo({ top: 0, behavior });
     }
+    $("#content").focus({ preventScroll: true });
     window.dispatchEvent(new Event("scroll"));
     return;
   }
