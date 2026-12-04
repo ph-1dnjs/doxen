@@ -5,6 +5,10 @@ import { attachComments } from "./comments.js";
 import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
+import { enhanceCodeBlocks } from "./code-block.js";
+import { enhanceHeadingAnchors } from "./heading-anchor.js";
+import { enhanceImageLightbox, closeImageLightbox } from "./image-lightbox.js";
+import { copyMarkdownSource } from "./copy-markdown.js";
 import { initBackToTop, updateBackToTop } from "./back-to-top.js";
 
 initTheme();
@@ -737,6 +741,7 @@ async function renderSpreadsheet(doc) {
 
 function render() {
   releaseAnchor?.();
+  closeImageLightbox();
   unmountTocIndicator();
   unmountFigmaPanel();
   $("#header-document-actions").replaceChildren();
@@ -855,11 +860,39 @@ function render() {
     github.className = "document-github";
     github.innerHTML = `${icon('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10M18 8a7 7 0 0 1-7 7H6"/>')}<span>GitHub 저장소 바로가기</span>`;
     if (current.markdown) {
+      const copyMd = el("button", undefined, "document-copy-markdown");
+      copyMd.type = "button";
+      copyMd.setAttribute("aria-label", "Markdown 복사");
+      copyMd.innerHTML = `<span class="copy-md-icon-stack" aria-hidden="true"><svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="copy-md-label">Markdown 복사</span>`;
+      const copyLabel = copyMd.querySelector(".copy-md-label");
+      let copyTimer = 0;
+      const resetCopyMd = () => {
+        clearTimeout(copyTimer);
+        copyMd.classList.remove("is-copied");
+        copyMd.setAttribute("aria-label", "Markdown 복사");
+        copyLabel.textContent = "Markdown 복사";
+      };
+      copyMd.onclick = async () => {
+        clearTimeout(copyTimer);
+        try {
+          await copyMarkdownSource(current.markdown);
+          copyMd.classList.add("is-copied");
+          copyMd.setAttribute("aria-label", "복사됨");
+          copyLabel.textContent = "복사됨";
+        } catch {
+          copyMd.classList.remove("is-copied");
+          copyLabel.textContent = "복사 실패";
+        }
+        copyTimer = window.setTimeout(resetCopyMd, 1600);
+      };
+      actions.addEventListener("toggle", () => {
+        if (!actions.open) resetCopyMd();
+      });
       const download = el("a", undefined, "document-download");
       download.href = current.markdown; download.download = current.path.split("/").at(-1);
       download.setAttribute("aria-label", "문서 다운로드");
       download.innerHTML = `${icon('<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>')}<span>문서 다운로드</span>`;
-      menu.append(download);
+      menu.append(copyMd, download);
     }
     const wideView = el("button", undefined, "document-wide-view");
     wideView.type = "button";
@@ -924,6 +957,9 @@ function render() {
     $("#pagination").append(link);
   }
   attachTableSearches();
+  enhanceCodeBlocks($("#article"));
+  enhanceHeadingAnchors($("#article"), current.id);
+  enhanceImageLightbox($("#article"));
   mountFigmaPanel(current, $("#article"), anchor);
   attachComments($("#article"), current.id, commentId);
   const diagrams = [...$("#article").querySelectorAll("pre > code")].filter(
