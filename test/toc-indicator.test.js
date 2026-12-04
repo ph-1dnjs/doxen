@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   buildTocPath,
   computeActiveIndices,
+  computeActiveClipRange,
 } from "../client/toc-indicator.js";
 import { loadConfig } from "../src/config.js";
 import { siteFiles } from "../src/build.js";
@@ -45,6 +46,18 @@ test("computeActiveIndices highlights every heading on screen, else the last one
 
   // Before the first heading
   assert.deepEqual(computeActiveIndices([900, 1200], view), []);
+});
+
+test("computeActiveClipRange stops before adjacent multi-level diagonal bends", () => {
+  const items = [
+    { depth: 0, top: 0, bottom: 32 },
+    { depth: 3, top: 32, bottom: 64 }, // 3-level jump in (half=12) and 2-level jump out (half=8)
+    { depth: 1, top: 64, bottom: 96 },
+  ];
+  assert.deepEqual(computeActiveClipRange(items, 1, 1, 96), { top: 44, bottom: 56 });
+  // First and last items span flush to their outer edges
+  assert.deepEqual(computeActiveClipRange(items, 0, 0, 96), { top: 0, bottom: 20 });
+  assert.deepEqual(computeActiveClipRange(items, 2, 2, 96), { top: 72, bottom: 96 });
 });
 
 test("siteFiles bundles /toc-indicator.js", async (t) => {

@@ -1,12 +1,13 @@
 import { resolve, operations, parameters, schema, mediaExample } from "./model.js";
 
-export async function mountApiReference(root, anchor = "", documentId = "api/README") {
+export async function mountApiReference(root, anchor = "", documentId = "api/README", tabTitle = "API") {
 const document = root;
 const base = new URL("./", import.meta.url);
+const escape = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 root.innerHTML = `<link rel="stylesheet" href="${new URL("viewer.css", base).href}">
 <div class="spec-status" id="spec-status" role="status">API 명세를 불러오는 중입니다.</div>
 <div class="docs-layout" id="docs-layout" hidden>
-<aside class="navigation" aria-label="API 기능 목록"><nav id="groups"></nav><a class="download" href="${new URL("openapi.json", base).href}" download>OpenAPI 명세 다운로드 ↗</a></aside>
+<aside class="navigation" aria-label="API 기능 목록"><div class="nav-eyebrow">${escape(tabTitle)}</div><nav id="groups"></nav></aside>
 <main id="content" tabindex="-1"></main>
 <aside class="page-toc" aria-label="현재 페이지 API 목차"><span>이 페이지의 API</span><nav id="toc"></nav></aside></div>`;
 let selection = anchor.startsWith("group:") ? { group: anchor.slice(6) } : { operation: anchor };
@@ -19,7 +20,6 @@ const status = document.querySelector("#spec-status");
 const content = document.querySelector("#content");
 const groupNav = document.querySelector("#groups");
 const toc = document.querySelector("#toc");
-const escape = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const description = (value) => value?.["x-doc-description"] || (value?.description ? `<p>${escape(value.description)}</p>` : "");
 const badge = (method) => `<span class="method ${method}">${method.toUpperCase()}</span>`;
 const json = (value) => JSON.stringify(value, null, 2) ?? "null";
@@ -167,7 +167,7 @@ function operationPage(op, index) {
   const body = resolve(spec, op.requestBody);
   const requestEntries = Object.entries(body.content || {});
   const responseEntries = Object.entries(op.responses || {});
-  return `<section class="operation" id="operation-${index}" data-operation="${escape(op.key)}"><div class="operation-title"><h2>${escape(op.summary || op.key)}</h2>${op.deprecated ? '<span class="deprecated">사용 중단 예정</span>' : ""}<a class="permalink" href="#/${encodeURIComponent(documentId)}/${encodeURIComponent(op.key)}" data-api-anchor="${escape(op.key)}" aria-label="이 API 링크">#</a></div><div class="endpoint">${badge(op.method)}<code>${escape(op.path)}</code></div><div class="operation-columns"><div class="operation-document">${description(op)}<h3>인증</h3>${security(op)}${parameterFields(op)}${requestPanel(op, body)}${responses(op)}</div><aside class="samples" aria-label="요청 및 응답 예시">${requestEntries.length ? mediaSelector(requestEntries, "request") : ""}${(requestEntries.length ? requestEntries : [["", null]]).map(([type, media], i) => `<div data-request-sample="${escape(type)}" ${i ? "hidden" : ""}>${sampleCard(`${badge(op.method)} 요청 예시`, requestSample(op, type, media))}</div>`).join("")}${responseEntries.map(([code, raw], i) => {
+  return `<section class="operation" id="operation-${index}" data-operation="${escape(op.key)}"><div class="operation-title"><h2>${escape(op.summary || op.key)}</h2>${op.deprecated ? '<span class="deprecated">사용 중단 예정</span>' : ""}<a class="permalink" href="#/${encodeURIComponent(documentId)}/${encodeURIComponent(op.key)}" data-api-anchor="${escape(op.key)}" aria-label="이 API 링크" title="섹션 링크 복사"><span class="copy-icon-stack" aria-hidden="true"><span class="icon-link"></span><span class="icon-check"></span></span></a></div><div class="endpoint">${badge(op.method)}<code>${escape(op.path)}</code></div><div class="operation-columns"><div class="operation-document">${description(op)}<h3>인증</h3>${security(op)}${parameterFields(op)}${requestPanel(op, body)}${responses(op)}</div><aside class="samples" aria-label="요청 및 응답 예시">${requestEntries.length ? mediaSelector(requestEntries, "request") : ""}${(requestEntries.length ? requestEntries : [["", null]]).map(([type, media], i) => `<div data-request-sample="${escape(type)}" ${i ? "hidden" : ""}>${sampleCard(`${badge(op.method)} 요청 예시`, requestSample(op, type, media))}</div>`).join("")}${responseEntries.map(([code, raw], i) => {
     const response = resolve(spec, raw);
     const media = Object.entries(response.content || {});
     return `<div data-response-sample="${escape(code)}" ${i ? "hidden" : ""}>${media.length ? media.map(([type, value]) => sampleCard(`<span class="response-code">${escape(code)}</span> 응답 예시`, type.includes("json") ? json(mediaExample(spec, value)) : typeof mediaExample(spec, value) === "string" ? mediaExample(spec, value) : json(mediaExample(spec, value)), `<span class="sample-type">${escape(type)}</span>`)).join("") : sampleCard(`${escape(code)} 응답`, "응답 본문 없음")}</div>`;
@@ -180,20 +180,128 @@ function route() {
   return { group: selection.group || op?.group || groups[0], requested, op };
 }
 
+let lastGroupIndicator = null;
+let tocRaf = 0;
+let tocIndicatorReady = false;
+
+function syncGroupIndicator() {
+  const indicator = groupNav.querySelector(".group-indicator");
+  const active = groupNav.querySelector(".group-link.active");
+  if (!indicator || !active) {
+    if (indicator) indicator.style.opacity = "0";
+    return;
+  }
+  const first = groupNav.querySelector(".group-link");
+  const all = groupNav.querySelectorAll(".group-link");
+  const last = all[all.length - 1];
+  const padTop = active === first ? 2 : 5;
+  const padBottom = active === last ? 2 : 5;
+  const top = active.offsetTop + padTop;
+  const height = Math.max(12, active.offsetHeight - padTop - padBottom);
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  if (!reduce && lastGroupIndicator) {
+    indicator.style.transition = "none";
+    indicator.style.opacity = "1";
+    indicator.style.transform = `translateY(${lastGroupIndicator.top}px)`;
+    indicator.style.height = `${lastGroupIndicator.height}px`;
+    indicator.getBoundingClientRect();
+    indicator.style.transition = "";
+  }
+  indicator.style.opacity = "1";
+  indicator.style.transform = `translateY(${top}px)`;
+  indicator.style.height = `${height}px`;
+  lastGroupIndicator = { top, height };
+}
+
+function updateTocActive(instant = false) {
+  const links = [...toc.querySelectorAll("a[data-scroll]")];
+  const indicator = toc.querySelector(".toc-indicator");
+  if (!links.length || !indicator) return;
+
+  const header = window.document.querySelector(".site-header");
+  const viewTop = header ? header.getBoundingClientRect().bottom : 112;
+  const viewBottom = window.innerHeight;
+
+  const visible = [];
+  let passed = -1;
+  links.forEach((link, idx) => {
+    const section = document.querySelector(`#${link.dataset.scroll}`);
+    const top = section ? section.getBoundingClientRect().top : Infinity;
+    if (top < viewTop) passed = idx;
+    else if (top <= viewBottom) visible.push(idx);
+  });
+  const indices = visible.length ? visible : [passed >= 0 ? passed : 0];
+  const activeSet = new Set(indices);
+
+  links.forEach((link, idx) => {
+    const isCurrent = activeSet.has(idx);
+    link.classList.toggle("is-active", isCurrent);
+    if (isCurrent) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+
+  const firstLink = links[indices[0]];
+  const lastLink = links[indices[indices.length - 1]];
+  const padTop = indices[0] === 0 ? 2 : 5;
+  const padBottom = indices[indices.length - 1] === links.length - 1 ? 2 : 5;
+  const top = firstLink.offsetTop + padTop;
+  const bottom = lastLink.offsetTop + lastLink.offsetHeight - padBottom;
+  const height = Math.max(12, bottom - top);
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  if (instant || !tocIndicatorReady || reduce) {
+    indicator.style.transition = "none";
+    indicator.style.opacity = "1";
+    indicator.style.transform = `translateY(${top}px)`;
+    indicator.style.height = `${height}px`;
+    indicator.getBoundingClientRect();
+    indicator.style.transition = "";
+  } else {
+    indicator.style.opacity = "1";
+    indicator.style.transform = `translateY(${top}px)`;
+    indicator.style.height = `${height}px`;
+  }
+  tocIndicatorReady = true;
+}
+
+function scheduleTocUpdate() {
+  if (!root.host?.isConnected) {
+    window.removeEventListener("scroll", scheduleTocUpdate);
+    window.removeEventListener("resize", scheduleTocUpdate);
+    return;
+  }
+  if (tocRaf) return;
+  tocRaf = requestAnimationFrame(() => {
+    tocRaf = 0;
+    updateTocActive();
+  });
+}
+
+window.addEventListener("scroll", scheduleTocUpdate, { passive: true });
+window.addEventListener("resize", scheduleTocUpdate, { passive: true });
+
 function render() {
   const current = route();
   const matches = all;
   const visibleGroups = groups.filter((group) => matches.some((op) => op.group === group));
   const selected = visibleGroups.includes(current.group) ? current.group : visibleGroups[0];
-  groupNav.innerHTML = visibleGroups.map((group) => `<a href="#/${encodeURIComponent(documentId)}/${encodeURIComponent(`group:${group}`)}" data-api-anchor="${escape(`group:${group}`)}" class="group-link ${group === selected ? "active" : ""}" ${group === selected ? 'aria-current="page"' : ""}><span>${escape(group)}</span><span class="count">${matches.filter((op) => op.group === group).length}</span></a>`).join("") || '<p class="empty">검색 결과가 없습니다.</p>';
+  groupNav.innerHTML = visibleGroups.length
+    ? `<span class="group-indicator" aria-hidden="true"></span>${visibleGroups.map((group) => `<a href="#/${encodeURIComponent(documentId)}/${encodeURIComponent(`group:${group}`)}" data-api-anchor="${escape(`group:${group}`)}" class="group-link ${group === selected ? "active" : ""}" ${group === selected ? 'aria-current="page"' : ""}><span>${escape(group)}</span><span class="count">${matches.filter((op) => op.group === group).length}</span></a>`).join("")}`
+    : '<p class="empty">검색 결과가 없습니다.</p>';
+  requestAnimationFrame(syncGroupIndicator);
   const visible = matches.filter((op) => op.group === selected);
   const tag = (spec.tags || []).find((tag) => tag.name === selected);
   content.innerHTML = `<header class="group-header"><div class="eyebrow">API Reference${spec.info?.version ? ` · ${escape(spec.info.version)}` : ""}</div><h1>${escape(selected || "검색 결과 없음")}</h1>${description(tag)}<p class="muted">${visible.length}개 API</p>${current.requested && !current.op ? `<p class="route-warning">현재 명세에 ${escape(current.requested)} 경로가 없습니다.</p>` : ""}</header>${visible.map(operationPage).join("") || '<p class="empty">다른 기능명이나 경로로 검색해보세요.</p>'}`;
   const blocks = [...content.querySelectorAll("pre > code, div.mermaid")].filter((code) => code.classList.contains("mermaid") || code.classList.contains("language-mermaid") || code.textContent.trimStart().startsWith("sequenceDiagram"));
   if (blocks.length) import("../diagrams.js").then(({ renderDiagrams }) => renderDiagrams(blocks, { buttonOnly: true })).catch(() => {});
-  toc.innerHTML = visible.map((op, index) => `<a href="#/${encodeURIComponent(documentId)}/${encodeURIComponent(op.key)}" data-api-anchor="${escape(op.key)}" data-scroll="operation-${index}">${badge(op.method)}<span>${escape(op.summary || op.path)}</span></a>`).join("");
+  toc.innerHTML = visible.length
+    ? `<span class="toc-indicator" aria-hidden="true"></span>${visible.map((op, index) => `<a href="#/${encodeURIComponent(documentId)}/${encodeURIComponent(op.key)}" data-api-anchor="${escape(op.key)}" data-scroll="operation-${index}">${badge(op.method)}<span>${escape(op.summary || op.path)}</span></a>`).join("")}`
+    : "";
+  tocIndicatorReady = false;
   const index = visible.findIndex((op) => op === current.op);
   reveal(index >= 0 ? document.querySelector(`#operation-${index}`) : null);
+  requestAnimationFrame(() => updateTocActive(true));
 }
 
 content.addEventListener("click", async (event) => {
@@ -223,13 +331,62 @@ content.addEventListener("change", (event) => {
   for (const panel of section.querySelectorAll('[data-media-panel="request"]')) panel.hidden = panel.dataset.type !== event.target.value;
   for (const sample of section.querySelectorAll("[data-request-sample]")) sample.hidden = sample.dataset.requestSample !== event.target.value;
 });
-root.addEventListener("click", (event) => {
+const permalinkTimers = new WeakMap();
+
+async function copyLinkText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  const textarea = window.document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  window.document.body.append(textarea);
+  textarea.select();
+  const ok = window.document.execCommand("copy");
+  textarea.remove();
+  return ok;
+}
+
+root.addEventListener("click", async (event) => {
   const link = event.target.closest("a[data-api-anchor]");
   if (!link) return;
   event.preventDefault();
   const anchor = link.dataset.apiAnchor;
+  const hash = `#/${encodeURIComponent(documentId)}/${encodeURIComponent(anchor)}`;
   selection = anchor.startsWith("group:") ? { group: anchor.slice(6) } : { operation: anchor };
-  history.replaceState(null, "", `#/${encodeURIComponent(documentId)}/${encodeURIComponent(anchor)}`);
+  history.replaceState(null, "", hash);
+  if (link.classList.contains("permalink")) {
+    clearTimeout(permalinkTimers.get(link));
+    const url = `${window.location.origin}${window.location.pathname}${hash}`;
+    try {
+      await copyLinkText(url);
+      link.classList.add("is-copied");
+      link.title = "복사됨";
+    } catch {
+      link.classList.remove("is-copied");
+      link.title = "복사 실패";
+    }
+    permalinkTimers.set(
+      link,
+      window.setTimeout(() => {
+        link.classList.remove("is-copied");
+        link.title = "섹션 링크 복사";
+      }, 1600),
+    );
+    return;
+  }
+  if (!anchor.startsWith("group:")) {
+    const target = [...content.querySelectorAll(".operation")].find((node) => node.dataset.operation === anchor);
+    if (target) {
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      updateTocActive();
+      return;
+    }
+  }
   render();
 });
 

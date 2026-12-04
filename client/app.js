@@ -2,7 +2,7 @@ import { renderApiReference } from "./api-reference/page.js";
 import { searchDocuments, matchRanges, matchesRow } from "./search.js";
 import { initAssistant } from "./assistant.js";
 import { attachComments } from "./comments.js";
-import { mountTocIndicator, unmountTocIndicator } from "./toc-indicator.js";
+import { mountTocIndicator, unmountTocIndicator, mountNavIndicator, unmountNavIndicator } from "./toc-indicator.js";
 import { initTheme } from "./theme.js";
 import { mountFigmaPanel, unmountFigmaPanel } from "./figma.js";
 import { enhanceCodeBlocks } from "./code-block.js";
@@ -29,6 +29,7 @@ let site;
 let current;
 let activeTab;
 let pendingQuery = "";
+const openFolders = new Set();
 const folderReadme = (tab, folder = "") => site.documents.find(
   (doc) => doc.tab === tab && doc.path.toLowerCase() === `${folder}readme.md`.toLowerCase(),
 );
@@ -133,7 +134,10 @@ function wideViewPreferred() {
   try { return sessionStorage.getItem(WIDE_VIEW_KEY) === "1"; } catch { return false; }
 }
 function syncWidePanels() {
-  const collapsed = document.body.classList.contains("is-wide-view") && document.documentElement.clientWidth < 1952;
+  const collapsed =
+    !document.body.classList.contains("api-page") &&
+    document.body.classList.contains("is-wide-view") &&
+    document.documentElement.clientWidth < 1952;
   document.body.classList.toggle("is-wide-collapsed", collapsed);
   closeWideNav();
 }
@@ -244,6 +248,25 @@ function attachTableSearches() {
   }
 }
 
+const EXPAND_ALL_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 9 5-5 5 5"/><path d="m7 15 5 5 5-5"/></svg>';
+const COLLAPSE_ALL_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>';
+
+function syncFolderToggle() {
+  const button = $("#toggle-all-folders");
+  if (!button) return;
+  const groups = [...$("#documents").querySelectorAll("details.folder-group")];
+  button.hidden = !groups.length;
+  if (!groups.length) return;
+  const allOpen = groups.every((group) => group.open);
+  const label = allOpen ? "전체 접기" : "전체 펼치기";
+  button.setAttribute("aria-label", `폴더 ${label}`);
+  button.title = label;
+  button.setAttribute("aria-pressed", String(allOpen));
+  button.innerHTML = allOpen ? COLLAPSE_ALL_ICON : EXPAND_ALL_ICON;
+}
+
 function renderNavigation(folderPath) {
   $(".sidebar .eyebrow").textContent = site.tabs.find(
     (tab) => tab.slug === activeTab,
@@ -256,19 +279,34 @@ function renderNavigation(folderPath) {
     if (tab.slug === activeTab) link.setAttribute("aria-current", "page");
     $("#tabs").append(link);
   }
+  unmountNavIndicator();
   $("#documents").replaceChildren();
   const folders = new Map();
   for (const doc of site.documents.filter((item) => item.tab === activeTab)) {
     let parent = $("#documents");
     let key = "";
-    for (const part of doc.path.split("/").slice(0, -1)) {
+    const parts = doc.path.split("/").slice(0, -1);
+    for (let depth = 0; depth < parts.length; depth++) {
+      const part = parts[depth];
       key += `${part}/`;
       if (!folders.has(key)) {
+        const folderKey = `${activeTab}/${key}`;
+        if ((current?.path || folderPath || "").startsWith(key)) {
+          openFolders.add(folderKey);
+        }
         const group = el("details", undefined, "folder-group");
-        group.open = (current?.path || folderPath || "").startsWith(key);
+        group.open = openFolders.has(folderKey);
+        group.addEventListener("toggle", () => {
+          if (group.open) openFolders.add(folderKey);
+          else openFolders.delete(folderKey);
+          syncFolderToggle();
+        });
         const summary = el("summary");
+        summary.style.setProperty("--nav-depth", String(depth));
         const link = el("a", part, key === folderPath ? "selected" : "");
         link.href = route(`${activeTab}/${key}`);
+        link.dataset.navDepth = String(depth);
+        link.style.setProperty("--nav-depth", String(depth));
         if (key === folderPath) link.setAttribute("aria-current", "page");
         summary.append(link);
         group.append(summary);
@@ -281,8 +319,24 @@ function renderNavigation(folderPath) {
     }
     const link = el("a", doc.title, doc.id === current?.id ? "selected" : "");
     link.href = route(doc.id);
+    link.dataset.navDepth = String(parts.length);
+    link.style.setProperty("--nav-depth", String(parts.length));
     if (doc.id === current?.id) link.setAttribute("aria-current", "page");
     parent.append(link);
+  }
+  mountNavIndicator($("#documents"), { tab: activeTab });
+  syncFolderToggle();
+  const folderToggle = $("#toggle-all-folders");
+  if (folderToggle) {
+    folderToggle.onclick = () => {
+      const groups = [...$("#documents").querySelectorAll("details.folder-group")];
+      if (!groups.length) return;
+      const nextOpen = !groups.every((group) => group.open);
+      for (const group of groups) {
+        group.open = nextOpen;
+      }
+      syncFolderToggle();
+    };
   }
 }
 
@@ -739,7 +793,170 @@ async function renderSpreadsheet(doc) {
   }
 }
 
+let cachedOpenApiJson = null;
+
+function mountApiActions(doc) {
+  const actions = el("details", undefined, "document-actions");
+  const toggle = el("summary");
+  toggle.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
+  toggle.setAttribute("aria-label", "API 액션 더보기");
+  const menu = el("div", undefined, "document-actions-menu");
+  const icon = (paths) =>
+    `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+  const download = el("a", undefined, "document-download");
+  download.href = "./api-reference/openapi.json";
+  download.download = "openapi.json";
+  download.setAttribute("aria-label", "OpenAPI 명세 다운로드");
+  download.innerHTML = `${icon('<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>')}<span>OpenAPI 명세 다운로드</span>`;
+
+  const copySpec = el("button", undefined, "document-copy-openapi");
+  copySpec.type = "button";
+  copySpec.setAttribute("aria-label", "OpenAPI JSON 복사");
+  copySpec.innerHTML = `${icon('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')}<span>OpenAPI JSON 복사</span>`;
+  let copyTimer = 0;
+  const resetCopySpec = () => {
+    clearTimeout(copyTimer);
+    copySpec.querySelector("span").textContent = "OpenAPI JSON 복사";
+  };
+  copySpec.onclick = async () => {
+    clearTimeout(copyTimer);
+    try {
+      if (typeof cachedOpenApiJson !== "string") {
+        const res = await fetch("./api-reference/openapi.json");
+        if (!res.ok) throw new Error("openapi fetch failed");
+        cachedOpenApiJson = await res.text();
+      }
+      await navigator.clipboard.writeText(cachedOpenApiJson);
+      copySpec.querySelector("span").textContent = "복사됨";
+    } catch {
+      copySpec.querySelector("span").textContent = "복사 실패";
+    }
+    copyTimer = window.setTimeout(resetCopySpec, 1600);
+  };
+
+  const share = el("button");
+  share.type = "button";
+  share.innerHTML = `${icon('<path d="M10 13a5 5 0 0 0 7.1 0l2.1-2.1a5 5 0 0 0-7.1-7.1L11 5"/><path d="M14 11a5 5 0 0 0-7.1 0L4.8 13.1a5 5 0 0 0 7.1 7.1L13 19"/>')}<span>공유하기</span>`;
+  share.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      share.querySelector("span").textContent = "링크가 복사되었습니다";
+    } catch {
+      share.querySelector("span").textContent = "링크 복사에 실패했습니다";
+    }
+  };
+
+  const wideView = el("button", undefined, "document-wide-view");
+  wideView.type = "button";
+  wideView.setAttribute("role", "switch");
+  wideView.setAttribute("aria-checked", String(document.body.classList.contains("is-wide-view")));
+  wideView.innerHTML = `${icon('<path d="M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4"/>')}<span>화면 너비에 맞추기</span><span class="wide-view-switch" aria-hidden="true"></span>`;
+  wideView.onclick = () => {
+    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      toggleWideView(wideView);
+      return;
+    }
+    document.startViewTransition(() => {
+      if (wideView.isConnected) toggleWideView(wideView);
+    });
+  };
+
+  actions.addEventListener("toggle", () => {
+    if (!actions.open) {
+      resetCopySpec();
+      share.querySelector("span").textContent = "공유하기";
+    }
+  });
+
+  const divider = el("div", undefined, "document-actions-divider");
+  divider.setAttribute("role", "separator");
+
+  const consoleUrl = doc.apiConsole?.url || "";
+  const consoleLabel = doc.apiConsole?.label || "API 콘솔 바로가기";
+  const apiConsole = consoleUrl ? el("a") : el("button");
+  if (consoleUrl) {
+    apiConsole.href = consoleUrl;
+    apiConsole.target = "_blank";
+    apiConsole.rel = "noopener noreferrer";
+  } else {
+    apiConsole.type = "button";
+    apiConsole.disabled = true;
+    apiConsole.title = "API 콘솔 주소가 설정되지 않았습니다";
+  }
+  apiConsole.className = "document-api-console";
+  apiConsole.innerHTML = icon('<path d="M14 4h6v6M10 14 20 4"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/>');
+  apiConsole.append(el("span", consoleLabel));
+
+  const githubUrl = site.repository || "";
+  const github = githubUrl ? el("a") : el("button");
+  if (githubUrl) {
+    github.href = githubUrl;
+    github.target = "_blank";
+    github.rel = "noopener noreferrer";
+  } else {
+    github.type = "button";
+    github.disabled = true;
+    github.title = "GitHub 저장소가 설정되지 않았습니다";
+  }
+  github.className = "document-github";
+  github.innerHTML = `${icon('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10M18 8a7 7 0 0 1-7 7H6"/>')}<span>GitHub 저장소 바로가기</span>`;
+
+  menu.append(download, copySpec, share, wideView, divider, apiConsole, github);
+  actions.append(toggle, menu);
+  $("#header-document-actions").append(actions);
+}
+
 function render() {
+  let id, anchor, commentId;
+  try {
+    [id, anchor, commentId] = location.hash.slice(2).split("/").map(decodeURIComponent);
+    if (anchor !== 'comment') commentId = undefined;
+    if (commentId) anchor = undefined;
+  } catch {
+    id = "invalid";
+  }
+  let nextCurrent = id
+    ? (id === site.home?.id ? site.home : site.documents.find((doc) => doc.id === id))
+    : (site.home || tabHome(site.tabs[0].slug));
+  const nextActiveTab =
+    nextCurrent?.tab ||
+    site.tabs.find((tab) => id?.startsWith(`${tab.slug}/`))?.slug ||
+    site.tabs[0].slug;
+  const folderPath = !nextCurrent && id?.startsWith(`${nextActiveTab}/`) && id.endsWith("/")
+    ? id.slice(nextActiveTab.length + 1)
+    : null;
+  if (folderPath) nextCurrent = folderReadme(nextActiveTab, folderPath);
+
+  // 같은 문서 안에서 목차/앵커만 이동할 때는 본문과 목차 DOM을 파괴·재생성하지 않고 부드럽게 스크롤만 한다.
+  if (
+    nextCurrent &&
+    nextCurrent === current &&
+    !nextCurrent.spreadsheet &&
+    !nextCurrent.apiReference &&
+    !commentId &&
+    !pendingQuery &&
+    $("#article").dataset.commentDocument === nextCurrent.id
+  ) {
+    releaseAnchor?.();
+    closeWideNav();
+    $('#compact-toc-links').hidden = true;
+    $('#compact-toc-toggle').setAttribute('aria-expanded', 'false');
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const behavior = reduce ? "auto" : "smooth";
+    if (anchor) {
+      const heading = [...$("#article").querySelectorAll("[id]")].find(
+        (node) => node.id === anchor,
+      );
+      heading?.scrollIntoView({ behavior, block: "start" });
+    } else {
+      window.scrollTo({ top: 0, behavior });
+    }
+    window.dispatchEvent(new Event("scroll"));
+    return;
+  }
+
   releaseAnchor?.();
   closeImageLightbox();
   unmountTocIndicator();
@@ -753,36 +970,19 @@ function render() {
   $('.compact-toc').hidden = true;
   $('#compact-toc-links').hidden = true;
   $('#compact-toc-toggle').setAttribute('aria-expanded', 'false');
-  let id, anchor, commentId;
-  try {
-    [id, anchor, commentId] = location.hash.slice(2).split("/").map(decodeURIComponent);
-    if (anchor !== 'comment') commentId = undefined;
-    if (commentId) anchor = undefined;
-  } catch {
-    id = "invalid";
-  }
-  current = id
-    ? (id === site.home?.id ? site.home : site.documents.find((doc) => doc.id === id))
-    : (site.home || tabHome(site.tabs[0].slug));
-  activeTab =
-    current?.tab ||
-    site.tabs.find((tab) => id?.startsWith(`${tab.slug}/`))?.slug ||
-    site.tabs[0].slug;
-  const folderPath = !current && id?.startsWith(`${activeTab}/`) && id.endsWith("/")
-    ? id.slice(activeTab.length + 1)
-    : null;
-  if (folderPath) current = folderReadme(activeTab, folderPath);
+  current = nextCurrent;
+  activeTab = nextActiveTab;
   const isFolder = folderPath && site.documents.some(
     (doc) => doc.tab === activeTab && doc.path.startsWith(folderPath),
   );
   $("#article").dataset.commentDocument = "";
-  // 화면 너비 맞추기는 탭(sessionStorage) 안에서 문서를 옮겨도 유지한다.
-  const wideAllowed = !((!current && !isFolder) || current?.spreadsheet || current?.apiReference);
-  if (document.body.classList.toggle("is-wide-view", wideAllowed && wideViewPreferred())) syncWidePanels();
-  else document.body.classList.remove("is-wide-collapsed");
   document.body.classList.toggle("is-spreadsheet", Boolean(current?.spreadsheet));
   document.body.classList.remove("sheet-fullscreen");
   document.body.classList.toggle("api-page", Boolean(current?.apiReference));
+  // 화면 너비 맞추기는 탭(sessionStorage) 안에서 문서를 옮겨도 유지한다.
+  const wideAllowed = !((!current && !isFolder) || current?.spreadsheet);
+  if (document.body.classList.toggle("is-wide-view", wideAllowed && wideViewPreferred())) syncWidePanels();
+  else document.body.classList.remove("is-wide-collapsed");
   renderNavigation(isFolder ? folderPath : null);
   $("#toc").replaceChildren();
   $("#pagination").replaceChildren();
@@ -824,7 +1024,9 @@ function render() {
   if (current.apiReference) {
     $(".toc").hidden = true;
     $("#pagination").hidden = true;
-    renderApiReference(current, anchor);
+    mountApiActions(current);
+    const activeTabTitle = site.tabs.find((tab) => tab.slug === activeTab)?.title || "API";
+    renderApiReference(current, anchor, activeTabTitle);
     return;
   }
   $("#article").dataset.commentDocument = current.id;
@@ -938,7 +1140,7 @@ function render() {
   $(".mini-toc-lines").replaceChildren(...tocLinks().map(() => el("i")));
   updateReadingSection();
   $('#compact-toc-links').replaceChildren(...tocLinks().map((link) => link.cloneNode(true)));
-  mountTocIndicator($("#toc"), $("#article"));
+  mountTocIndicator($("#toc"), $("#article"), { docId: current.id });
   requestAnimationFrame(updateTocFades);
   $('.compact-toc').hidden = !tocLinks().length;
   const siblings = site.documents.filter((doc) => doc.tab === activeTab);
