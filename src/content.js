@@ -66,6 +66,166 @@ const inlineText = (token) =>
     )
     .join("");
 
+const rawHtmlToken = (content) => ({ type: "doc_raw_html", tag: "", nesting: 0, content });
+
+function parseCardItem(itemTokens) {
+  const inlines = itemTokens.filter((token) => token.type === "inline");
+  if (!inlines.length) return null;
+  const firstChildren = inlines[0].children || [];
+  const extraDesc = inlines
+    .slice(1)
+    .map((token) => inlineText(token).trim())
+    .filter(Boolean)
+    .join(" ");
+
+  const stripSep = (text) => text.trim().replace(/^(?:[—–:]|\s*-\s+|->)\s*/, "").trim();
+
+  const firstIdx = firstChildren.findIndex(
+    (child) => !(child.type === "text" && !child.content.trim()),
+  );
+  if (firstIdx >= 0 && firstChildren[firstIdx].type === "link_open") {
+    const href = firstChildren[firstIdx].attrGet("href") || "";
+    let closeIdx = firstIdx + 1;
+    const titleParts = [];
+    while (closeIdx < firstChildren.length && firstChildren[closeIdx].type !== "link_close") {
+      titleParts.push(firstChildren[closeIdx].content || "");
+      closeIdx++;
+    }
+    const restParts = firstChildren
+      .slice(closeIdx + 1)
+      .map((child) => (child.type === "softbreak" || child.type === "hardbreak" ? " " : child.content || ""))
+      .join("");
+    const title = titleParts.join("").trim() || href;
+    const desc = [stripSep(restParts), extraDesc].filter(Boolean).join(" ");
+    return { href, title, desc, external: /^https?:\/\//i.test(href) };
+  }
+
+  if (firstIdx >= 0 && firstChildren[firstIdx].type === "strong_open") {
+    let closeIdx = firstIdx + 1;
+    const titleParts = [];
+    while (closeIdx < firstChildren.length && firstChildren[closeIdx].type !== "strong_close") {
+      titleParts.push(firstChildren[closeIdx].content || "");
+      closeIdx++;
+    }
+    const restParts = firstChildren
+      .slice(closeIdx + 1)
+      .map((child) => (child.type === "softbreak" || child.type === "hardbreak" ? " " : child.content || ""))
+      .join("");
+    const title = titleParts.join("").trim();
+    const desc = [stripSep(restParts), extraDesc].filter(Boolean).join(" ");
+    return { href: "", title, desc, external: false };
+  }
+
+  const full = inlineText(inlines[0]).trim();
+  const split = full.match(/^(.+?)\s*(?:[—–]|(?:\s+-\s+)|:\s+)\s*(.+)$/);
+  if (split) {
+    return {
+      href: "",
+      title: split[1].trim(),
+      desc: [split[2].trim(), extraDesc].filter(Boolean).join(" "),
+      external: false,
+    };
+  }
+  return { href: "", title: full, desc: extraDesc, external: false };
+}
+
+function transformCardContainers(tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "container_cards_open") continue;
+    let depth = 1;
+    let closeIndex = i + 1;
+    while (closeIndex < tokens.length && depth > 0) {
+      if (tokens[closeIndex].type === "container_cards_open") depth++;
+      else if (tokens[closeIndex].type === "container_cards_close") depth--;
+      if (depth > 0) closeIndex++;
+    }
+    const rawCols = Number.parseInt(tokens[i].info.trim().slice(5).trim(), 10);
+    const cols = Number.isInteger(rawCols) ? Math.min(4, Math.max(1, rawCols)) : 2;
+    const cards = [];
+    let itemDepth = 0;
+    let itemStart = -1;
+    for (let j = i + 1; j < closeIndex; j++) {
+      if (tokens[j].type === "list_item_open") {
+        if (itemDepth === 0) itemStart = j + 1;
+        itemDepth++;
+      } else if (tokens[j].type === "list_item_close") {
+        itemDepth--;
+        if (itemDepth === 0 && itemStart >= 0) {
+          const parsed = parseCardItem(tokens.slice(itemStart, j));
+          if (parsed && parsed.title) cards.push(parsed);
+          itemStart = -1;
+        }
+      }
+    }
+    if (!cards.length) continue;
+    const html = `<div class="doc-cards" data-cols="${cols}">${cards
+      .map((card) => {
+        const desc = card.desc ? `<span class="doc-card-desc">${escape(card.desc)}</span>` : "";
+        if (card.href) {
+          const attrs = card.external ? ' target="_blank" rel="noopener noreferrer"' : "";
+          const arrow = card.external ? "↗" : "→";
+          return `<a class="doc-card" href="${escape(card.href)}"${attrs}><span class="doc-card-head"><span class="doc-card-title">${escape(card.title)}</span><span class="doc-card-arrow" aria-hidden="true">${arrow}</span></span>${desc}</a>`;
+        }
+        return `<div class="doc-card is-static"><span class="doc-card-head"><span class="doc-card-title">${escape(card.title)}</span></span>${desc}</div>`;
+      })
+      .join("")}</div>\n`;
+    tokens.splice(i, closeIndex - i + 1, rawHtmlToken(html));
+  }
+}
+
+function transformTabContainers(tokens) {
+  let groupIndex = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "container_tabs_open") continue;
+    let depth = 1;
+    let closeIndex = i + 1;
+    while (closeIndex < tokens.length && depth > 0) {
+      if (tokens[closeIndex].type === "container_tabs_open") depth++;
+      else if (tokens[closeIndex].type === "container_tabs_close") depth--;
+      if (depth > 0) closeIndex++;
+    }
+    const inner = tokens.slice(i + 1, closeIndex);
+    const firstHeading = inner.find((token) => token.type === "heading_open");
+    if (!firstHeading) continue;
+    const tabLevel = Number(firstHeading.tag.slice(1));
+    const panels = [];
+    let current = null;
+    for (let j = 0; j < inner.length; j++) {
+      if (inner[j].type === "heading_open" && Number(inner[j].tag.slice(1)) === tabLevel) {
+        const label = inlineText(inner[j + 1]).trim() || `탭 ${panels.length + 1}`;
+        current = { label, tokens: [] };
+        panels.push(current);
+        j += 2; // skip inline + heading_close
+        continue;
+      }
+      if (current) current.tokens.push(inner[j]);
+    }
+    if (!panels.length) continue;
+    const gid = groupIndex++;
+    const tabButtons = panels
+      .map(
+        (panel, idx) =>
+          `<button type="button" role="tab" class="doc-tab${idx === 0 ? " is-active" : ""}" id="doc-tab-${gid}-${idx}" aria-controls="doc-panel-${gid}-${idx}" aria-selected="${idx === 0 ? "true" : "false"}" data-tab-index="${idx}">${escape(panel.label)}</button>`,
+      )
+      .join("");
+    const replacement = [
+      rawHtmlToken(`<div class="doc-tabs" data-doc-tabs><div class="doc-tab-list" role="tablist">${tabButtons}</div>`),
+    ];
+    panels.forEach((panel, idx) => {
+      replacement.push(
+        rawHtmlToken(
+          `<div class="doc-tab-panel${idx === 0 ? " is-active" : ""}" role="tabpanel" id="doc-panel-${gid}-${idx}" aria-labelledby="doc-tab-${gid}-${idx}">`,
+        ),
+        ...panel.tokens,
+        rawHtmlToken("</div>"),
+      );
+    });
+    replacement.push(rawHtmlToken("</div>\n"));
+    tokens.splice(i, closeIndex - i + 1, ...replacement);
+    i += replacement.length - 1;
+  }
+}
+
 async function walk(dir) {
   const files = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -165,12 +325,32 @@ export async function collectSite(config) {
         return `<div class="figma-ref" data-figma-index="${item.index}"><button type="button" class="figma-ref-select" data-figma-select="${item.index}"><span class="figma-badge">Figma</span><span class="figma-ref-title">${escape(item.title)}</span><span class="figma-ref-action">화면 보기</span></button>${openLink}</div>\n`;
       },
     });
+    md.use(container, "cards", {
+      render() {
+        return "";
+      },
+    });
+    md.use(container, "tabs", {
+      render() {
+        return "";
+      },
+    });
+    md.renderer.rules.doc_raw_html = (tokenList, idx) => tokenList[idx].content;
     const tokens = md.parse(doc.source, {});
     const toc = [];
     const figma = [];
     const sections = [{ anchor: "", title: "", text: "" }];
+    const tabLevelStack = [];
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
+      if (token.type === "container_tabs_open") {
+        tabLevelStack.push(null);
+        continue;
+      }
+      if (token.type === "container_tabs_close") {
+        tabLevelStack.pop();
+        continue;
+      }
       if (token.type === "container_figma_open") {
         let depth = 1;
         let closeIndex = i + 1;
@@ -220,9 +400,17 @@ export async function collectSite(config) {
       }
       if (token.type === "heading_open") {
         const title = inlineText(tokens[i + 1]);
+        const level = Number(token.tag.slice(1));
+        if (tabLevelStack.length > 0) {
+          if (tabLevelStack[tabLevelStack.length - 1] === null) {
+            tabLevelStack[tabLevelStack.length - 1] = level;
+          }
+          if (level === tabLevelStack[tabLevelStack.length - 1]) {
+            continue;
+          }
+        }
         const anchor = slugger.slug(title) || slugger.slug("section");
         token.attrSet("id", anchor);
-        const level = Number(token.tag.slice(1));
         toc.push({ title, anchor, level });
         sections.push({ anchor, title, text: "" });
       }
@@ -270,6 +458,8 @@ export async function collectSite(config) {
         );
       }
     }
+    transformCardContainers(tokens);
+    transformTabContainers(tokens);
     doc.title =
       toc.find((heading) => heading.level === 1)?.title ||
       path.basename(doc.path, path.extname(doc.path));
@@ -293,13 +483,26 @@ export async function collectSite(config) {
         ...sanitizeHtml.defaults.allowedAttributes,
         "*": ["class", "id"],
         aside: ["class", "id", "data-callout"],
-        div: ["class", "id", "data-figma-index"],
+        div: [
+          "class",
+          "id",
+          "data-figma-index",
+          "data-cols",
+          "data-doc-tabs",
+          "role",
+          "aria-labelledby",
+          "hidden",
+        ],
         a: ["href", "title", "target", "rel", "aria-label"],
         img: ["src", "alt", "title"],
         input: ["id", "type", "data-section-search", "placeholder"],
         label: ["for"],
         button: [
           "type",
+          "role",
+          "aria-selected",
+          "aria-controls",
+          "data-tab-index",
           "data-find-prev",
           "data-find-next",
           "data-figma-select",
