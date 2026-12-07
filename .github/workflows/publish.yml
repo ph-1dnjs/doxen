@@ -55,7 +55,7 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Require a beta package version
-        run: node -e "if (!/^\\d+\\.\\d+\\.\\d+-beta\\.\\d+$/.test(require('./package.json').version)) process.exit(1)"
+        run: node -e 'if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(require("./package.json").version)) process.exit(1)'
       - run: npm ci
       - run: npm run check
       - run: npm run build
