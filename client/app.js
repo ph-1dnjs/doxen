@@ -10,6 +10,7 @@ import { enhanceHeadingAnchors } from "./heading-anchor.js";
 import { enhanceImageLightbox, closeImageLightbox } from "./image-lightbox.js";
 import { copyMarkdownSource } from "./copy-markdown.js";
 import { initBackToTop, updateBackToTop } from "./back-to-top.js";
+import { mountDocDiff, unmountDocDiff } from "./doc-diff.js";
 
 initTheme();
 initBackToTop();
@@ -962,6 +963,7 @@ function render() {
   closeImageLightbox();
   unmountTocIndicator();
   unmountFigmaPanel();
+  unmountDocDiff();
   $("#header-document-actions").replaceChildren();
   closeWideNav();
   $(".wide-nav-right").hidden = true;
@@ -1115,6 +1117,7 @@ function render() {
     const divider = el("div", undefined, "document-actions-divider"); divider.setAttribute("role", "separator");
     menu.append(divider, github);
     actions.append(toggle, menu); $("#header-document-actions").append(actions);
+    mountDocDiff(current, $("#article"), $("#header-document-actions"));
   }
   for (const heading of $("#article").querySelectorAll("h2, h3, h4, h5, h6")) {
     if (/^version\s*:\s*\S+/i.test(heading.textContent.trim()))
