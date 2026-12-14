@@ -200,14 +200,13 @@ function highlight(root, query, tableSearch = false) {
   return hits;
 }
 
-function attachTableSearches() {
-  const article = $("#article");
+function attachTableSearches(article = $("#article")) {
   const labels = new Map();
   for (const section of article.querySelectorAll(".search-section")) {
     labels.set(section, section.querySelector(".section-tools label")?.textContent);
     section.querySelector(".section-tools")?.remove();
   }
-  let heading = current.title;
+  let heading = current?.title || "";
   let index = 0;
   for (const node of article.querySelectorAll("h1, h2, h3, h4, h5, h6, table")) {
     if (node.tagName !== "TABLE") {
@@ -215,6 +214,7 @@ function attachTableSearches() {
       continue;
     }
     const table = node;
+    if (table.closest(".table-scroll")) continue;
     for (const cell of table.querySelectorAll("th, td")) {
       if (cell.textContent.trim().length <= 12 && !cell.querySelector("br, img"))
         cell.classList.add("table-compact-cell");
@@ -1117,7 +1117,16 @@ function render() {
     const divider = el("div", undefined, "document-actions-divider"); divider.setAttribute("role", "separator");
     menu.append(divider, github);
     actions.append(toggle, menu); $("#header-document-actions").append(actions);
-    mountDocDiff(current, $("#article"), $("#header-document-actions"));
+    mountDocDiff(current, $("#article"), $("#header-document-actions"), {
+      enhanceContainer(container) {
+        for (const section of container.querySelectorAll(".search-section")) {
+          const heading = section.querySelector(".section-content")?.firstElementChild;
+          if (heading && /^H[2-6]$/.test(heading.tagName)) section.before(heading);
+        }
+        attachTableSearches(container);
+        enhanceCodeBlocks(container);
+      },
+    });
   }
   for (const heading of $("#article").querySelectorAll("h2, h3, h4, h5, h6")) {
     if (/^version\s*:\s*\S+/i.test(heading.textContent.trim()))

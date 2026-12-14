@@ -256,10 +256,37 @@ function buildDiffViews(baseVersion, targetVersion) {
     }
   }
 
+  // Align top-level blocks into GitHub-style 2-column split rows so headings & sections stay horizontally synced
+  const unwrapSearchSections = (container) => {
+    for (const section of [...container.querySelectorAll(".search-section")]) {
+      const content = section.querySelector(".section-content");
+      if (content) {
+        section.before(...content.children);
+        section.remove();
+      }
+    }
+  };
+  unwrapSearchSections(splitLeftWrap);
+  unwrapSearchSections(splitRightWrap);
+
+  const leftTop = [...splitLeftWrap.children].filter((el) => el.tagName !== "HR");
+  const rightTop = [...splitRightWrap.children].filter((el) => el.tagName !== "HR");
+  const topOps = diffSequence(leftTop, rightTop, (el) => `${el.tagName}:${normalizeDiffText(el.textContent)}`);
+  const splitRowsHtml = topOps
+    .map((op) => {
+      if (op.type === "equal" || op.type === "modify") {
+        return `<div class="doc-diff-split-row"><div class="doc-diff-split-cell is-left">${leftTop[op.baseIndex].outerHTML}</div><div class="doc-diff-split-cell is-right">${rightTop[op.targetIndex].outerHTML}</div></div>`;
+      }
+      if (op.type === "remove") {
+        return `<div class="doc-diff-split-row"><div class="doc-diff-split-cell is-left is-removed">${leftTop[op.baseIndex].outerHTML}</div><div class="doc-diff-split-cell is-right is-empty" aria-hidden="true"></div></div>`;
+      }
+      return `<div class="doc-diff-split-row"><div class="doc-diff-split-cell is-left is-empty" aria-hidden="true"></div><div class="doc-diff-split-cell is-right is-added">${rightTop[op.targetIndex].outerHTML}</div></div>`;
+    })
+    .join("");
+
   return {
     unifiedHtml: targetWrap.innerHTML,
-    splitLeftHtml: splitLeftWrap.innerHTML,
-    splitRightHtml: splitRightWrap.innerHTML,
+    splitRowsHtml,
     changeCount,
   };
 }
@@ -274,9 +301,10 @@ export function unmountDocDiff() {
 const HISTORY_ICON =
   '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
 
-export function mountDocDiff(doc, articleEl, actionsHostEl) {
+export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
   unmountDocDiff();
   if (!doc?.history?.url || doc.history.count < 2 || !articleEl || !actionsHostEl) return;
+  const { enhanceContainer } = options;
 
   const openLabel = `변경 비교 (${doc.history.latestVersion})`;
   const entryBtn = document.createElement("button");
@@ -296,6 +324,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
   let changes = [];
   let currentIdx = 0;
   let activeTarget = null;
+  let followRaf = 0;
   let savedNodes = null;
   let anchorNode = null;
   let diffBar = null;
@@ -312,7 +341,15 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
     });
   }
 
+  function stopFollowingPopover() {
+    if (followRaf) {
+      cancelAnimationFrame(followRaf);
+      followRaf = 0;
+    }
+  }
+
   function closePopover() {
+    stopFollowingPopover();
     if (!popover) return;
     popover.classList.remove("is-visible");
     popover.setAttribute("aria-hidden", "true");
@@ -321,23 +358,68 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
   }
 
   function positionPopover(target) {
-    if (!popover || !target) return;
+    if (!popover || !target) return false;
+    const dockHeight = diffBar ? Math.ceil(diffBar.getBoundingClientRect().height) + 24 : 16;
+    const headerBottom = (document.querySelector(".site-header")?.getBoundingClientRect().bottom || 105) + 10;
     const rect = target.getBoundingClientRect();
+
+    // 타깃이 헤더 위나 하단 플로팅 바 아래로 벗어나면 팝오버를 자연스럽게 닫는다.
+    if (rect.bottom < headerBottom || rect.top > window.innerHeight - dockHeight) {
+      return false;
+    }
+
+    if (window.innerWidth <= 640) {
+      popover.style.left = "";
+      popover.style.top = "";
+      popover.style.bottom = `${dockHeight}px`;
+      popover.style.maxHeight = `${Math.max(180, Math.floor(window.innerHeight - headerBottom - dockHeight - 12))}px`;
+      return true;
+    }
+    popover.style.bottom = "";
+    popover.style.maxHeight = "";
     const popRect = popover.getBoundingClientRect();
     const margin = 12;
     const left = Math.min(Math.max(margin, rect.left), window.innerWidth - popRect.width - margin);
     let top = rect.bottom + 10;
-    const headerBottom = (document.querySelector(".site-header")?.getBoundingClientRect().bottom || 105) + 12;
-    const dockHeight = diffBar ? diffBar.getBoundingClientRect().height + 28 : 0;
-    if (top + popRect.height > window.innerHeight - margin - dockHeight) {
-      top = Math.max(headerBottom, rect.top - popRect.height - 10);
+    const maxTop = window.innerHeight - dockHeight - popRect.height;
+    if (top > maxTop) {
+      top = rect.top - popRect.height - 10;
     }
+    top = Math.min(Math.max(headerBottom, top), Math.max(headerBottom, maxTop));
     popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
+    return true;
+  }
+
+  function positionOpenPickerMenu() {
+    const openPicker = diffBar?.querySelector(".doc-diff-picker.is-open");
+    const menu = openPicker?.querySelector(".doc-diff-picker-menu");
+    if (!menu) return;
+    if (window.innerWidth <= 640 && diffBar) {
+      const dockHeight = Math.ceil(diffBar.getBoundingClientRect().height) + 18;
+      const headerBottom = (document.querySelector(".site-header")?.getBoundingClientRect().bottom || 105) + 12;
+      menu.style.bottom = `${dockHeight}px`;
+      menu.style.maxHeight = `${Math.max(200, Math.floor(window.innerHeight - headerBottom - dockHeight - 12))}px`;
+    } else {
+      menu.style.bottom = "";
+      menu.style.maxHeight = "";
+    }
+  }
+
+  function syncResponsiveMode() {
+    if (!diffOn) return;
+    if (window.innerWidth <= 960 && mode === "split") {
+      mode = "unified";
+      document.body.classList.remove("is-diff-split");
+      diffBar?.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.mode === "unified");
+      });
+    }
   }
 
   function openPopover(idx, { scroll = false } = {}) {
     if (!changes.length || !popover) return;
+    stopFollowingPopover();
     currentIdx = (idx + changes.length) % changes.length;
     const target = changes[currentIdx];
     changes.forEach((el) => el.classList.remove("is-open"));
@@ -354,17 +436,62 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
       target.dataset.diffPrev || "(이전 버전에 없던 신규 내용)";
     popover.querySelector(".doc-diff-pop-curr-text").textContent = normalizeDiffText(target.textContent);
 
-    const show = () => {
+    const dockHeight = diffBar ? Math.ceil(diffBar.getBoundingClientRect().height) + 18 : 16;
+    const headerBottom = (document.querySelector(".site-header")?.getBoundingClientRect().bottom || 105) + 12;
+    const initialRect = target.getBoundingClientRect();
+    const alreadyInView =
+      initialRect.top >= headerBottom + 20 &&
+      initialRect.bottom <= window.innerHeight - dockHeight - 20;
+
+    if (!scroll || alreadyInView) {
       popover.classList.add("is-visible");
       popover.setAttribute("aria-hidden", "false");
       positionPopover(target);
-    };
-    if (scroll) {
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
-      window.setTimeout(show, 180);
-    } else {
-      show();
+      return;
     }
+
+    // Off-screen target: keep popover hidden during smooth scroll so it never flashes at a stale edge
+    popover.classList.remove("is-visible");
+    popover.setAttribute("aria-hidden", "true");
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+
+    let lastTop = NaN;
+    let stableFrames = 0;
+    let frames = 0;
+    const revealAtFinalPosition = () => {
+      if (activeTarget !== target) return;
+      positionPopover(target);
+      popover.classList.add("is-visible");
+      popover.setAttribute("aria-hidden", "false");
+    };
+    if (reduce) {
+      followRaf = requestAnimationFrame(() => {
+        followRaf = 0;
+        revealAtFinalPosition();
+      });
+      return;
+    }
+    const track = () => {
+      if (activeTarget !== target) {
+        followRaf = 0;
+        return;
+      }
+      const top = Math.round(target.getBoundingClientRect().top);
+      if (top === lastTop && frames >= 4) stableFrames += 1;
+      else {
+        stableFrames = 0;
+        lastTop = top;
+      }
+      frames += 1;
+      if (stableFrames >= 3 || frames >= 45) {
+        followRaf = 0;
+        revealAtFinalPosition();
+      } else {
+        followRaf = requestAnimationFrame(track);
+      }
+    };
+    followRaf = requestAnimationFrame(track);
   }
 
   function renderPickerList(pickerEl, getIdx, setIdx, query = "") {
@@ -479,6 +606,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
         if (!wasOpen) {
           el.classList.add("is-open");
           trigger.setAttribute("aria-expanded", "true");
+          positionOpenPickerMenu();
           search.value = "";
           renderPickerList(el, getIdx, setIdx, "");
           window.setTimeout(() => search.focus(), 0);
@@ -490,8 +618,14 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
     wirePicker("base", () => baseIdx, (i) => { baseIdx = i; });
     wirePicker("target", () => targetIdx, (i) => { targetIdx = i; });
 
-    diffBar.querySelector('[data-nav="prev"]').addEventListener("click", () => openPopover(currentIdx - 1, { scroll: true }));
-    diffBar.querySelector('[data-nav="next"]').addEventListener("click", () => openPopover(currentIdx + 1, { scroll: true }));
+    diffBar.querySelector('[data-nav="prev"]').addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPopover(currentIdx - 1, { scroll: true });
+    });
+    diffBar.querySelector('[data-nav="next"]').addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPopover(currentIdx + 1, { scroll: true });
+    });
     diffBar.querySelector(".doc-diff-close").addEventListener("click", exitDiffMode);
     diffBar.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -547,14 +681,20 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
     }, { signal });
 
     window.addEventListener("scroll", () => {
-      if (activeTarget && popover?.classList.contains("is-visible")) positionPopover(activeTarget);
+      if (activeTarget && popover?.classList.contains("is-visible")) {
+        if (!positionPopover(activeTarget)) closePopover();
+      }
     }, { passive: true, signal });
     window.addEventListener("resize", () => {
-      if (activeTarget && popover?.classList.contains("is-visible")) positionPopover(activeTarget);
+      syncResponsiveMode();
+      positionOpenPickerMenu();
+      if (activeTarget && popover?.classList.contains("is-visible")) {
+        if (!positionPopover(activeTarget)) closePopover();
+      }
     }, { passive: true, signal });
   }
 
-  function renderDiffView() {
+  function renderDiffView({ scrollTop } = {}) {
     if (!diffRoot || !historyData) return;
     closePopover();
     syncPickerLabels();
@@ -562,7 +702,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
     const base = historyData.versions[baseIdx];
     const target = historyData.versions[targetIdx];
     const same = base.hash === target.hash;
-    const { unifiedHtml, splitLeftHtml, splitRightHtml, changeCount } = buildDiffViews(base, target);
+    const { unifiedHtml, splitRowsHtml, changeCount } = buildDiffViews(base, target);
 
     diffRoot.innerHTML = `
       <div class="doc-diff-unified">
@@ -570,31 +710,48 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
         ${unifiedHtml}
       </div>
       <div class="doc-diff-split">
-        <div class="doc-diff-split-col">
-          <div class="doc-diff-split-head">
-            <span>기준 · ${escapeHtml(base.version)}${base.author ? ` (${escapeHtml(base.author)})` : ""}</span>
-            <span class="doc-diff-split-sub">${escapeHtml(formatShortDate(base.date))} · ${escapeHtml(base.message || base.shortHash)}</span>
+        <div class="doc-diff-split-frame">
+          <div class="doc-diff-split-row is-header">
+            <div class="doc-diff-split-head is-left">
+              <span>기준 · ${escapeHtml(base.version)}${base.author ? ` (${escapeHtml(base.author)})` : ""}</span>
+              <span class="doc-diff-split-sub">${escapeHtml(formatShortDate(base.date))} · ${escapeHtml(base.message || base.shortHash)}</span>
+            </div>
+            <div class="doc-diff-split-head is-right">
+              <span>비교 · ${escapeHtml(target.version)}${target.author ? ` (${escapeHtml(target.author)})` : ""}</span>
+              <span class="doc-diff-split-sub">${escapeHtml(formatShortDate(target.date))} · ${escapeHtml(target.message || target.shortHash)}</span>
+            </div>
           </div>
-          <div class="doc-diff-split-body" data-split="left">${splitLeftHtml}</div>
-        </div>
-        <div class="doc-diff-split-col">
-          <div class="doc-diff-split-head">
-            <span>비교 · ${escapeHtml(target.version)}${target.author ? ` (${escapeHtml(target.author)})` : ""}</span>
-            <span class="doc-diff-split-sub">${escapeHtml(formatShortDate(target.date))} · ${escapeHtml(target.message || target.shortHash)}</span>
-          </div>
-          <div class="doc-diff-split-body" data-split="right">${splitRightHtml}</div>
+          ${splitRowsHtml}
         </div>
       </div>`;
 
-    for (const table of diffRoot.querySelectorAll("table")) {
-      if (table.closest(".table-scroll")) continue;
-      const scroll = document.createElement("div");
-      scroll.className = "table-scroll";
-      table.before(scroll);
-      scroll.append(table);
+    if (typeof enhanceContainer === "function") {
+      const unifiedPane = diffRoot.querySelector(".doc-diff-unified");
+      if (unifiedPane) enhanceContainer(unifiedPane);
+      for (const cell of diffRoot.querySelectorAll(".doc-diff-split-cell")) {
+        for (const table of cell.querySelectorAll("table")) {
+          if (table.closest(".table-scroll")) continue;
+          const scroll = document.createElement("div");
+          scroll.className = "table-scroll";
+          table.before(scroll);
+          scroll.append(table);
+        }
+        enhanceCodeBlocks(cell);
+      }
+    } else {
+      for (const table of diffRoot.querySelectorAll("table")) {
+        if (table.closest(".table-scroll")) continue;
+        const scroll = document.createElement("div");
+        scroll.className = "table-scroll";
+        table.before(scroll);
+        scroll.append(table);
+      }
+      enhanceCodeBlocks(diffRoot);
     }
-    enhanceCodeBlocks(diffRoot);
 
+    if (typeof scrollTop === "number") {
+      window.scrollTo({ top: scrollTop, behavior: "instant" });
+    }
     const tocEl = document.querySelector("#toc");
     if (tocEl) mountTocIndicator(tocEl, articleEl);
 
@@ -637,24 +794,13 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
 
       createDiffChrome();
       const scrollYBefore = window.scrollY;
-      // Preserve title + modified metadata at the top of article
+      // Prepare diffRoot in memory before swapping out savedNodes so document height never collapses
       anchorNode =
         articleEl.querySelector(".document-modified") ||
         articleEl.querySelector(".document-title") ||
         articleEl.querySelector("h1");
-      savedNodes = [];
-      let cursor = anchorNode ? anchorNode.nextSibling : articleEl.firstChild;
-      while (cursor) {
-        const next = cursor.nextSibling;
-        savedNodes.push(cursor);
-        cursor.remove();
-        cursor = next;
-      }
-
       diffRoot = document.createElement("div");
       diffRoot.className = "doc-diff-root";
-      if (anchorNode) anchorNode.after(diffRoot);
-      else articleEl.append(diffRoot);
 
       diffOn = true;
       document.body.classList.add("is-diff-mode");
@@ -664,8 +810,18 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
       entryBtn.setAttribute("aria-label", "변경 비교 닫기");
       entryBtn.title = "변경 비교 닫기";
 
-      renderDiffView();
-      window.scrollTo({ top: scrollYBefore, behavior: "instant" });
+      savedNodes = [];
+      let cursor = anchorNode ? anchorNode.nextSibling : articleEl.firstChild;
+      while (cursor) {
+        const next = cursor.nextSibling;
+        savedNodes.push(cursor);
+        cursor = next;
+      }
+      if (anchorNode) anchorNode.after(diffRoot);
+      else articleEl.append(diffRoot);
+      for (const node of savedNodes) node.remove();
+
+      renderDiffView({ scrollTop: scrollYBefore });
     } catch {
       entryBtn.title = "변경 이력을 불러오지 못했습니다";
     } finally {
@@ -681,13 +837,13 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
     diffOn = false;
     mode = "unified";
     document.body.classList.remove("is-diff-mode", "is-diff-split");
-    diffRoot?.remove();
-    diffRoot = null;
     if (savedNodes) {
       if (anchorNode && anchorNode.isConnected) anchorNode.after(...savedNodes);
       else articleEl.append(...savedNodes);
       savedNodes = null;
     }
+    diffRoot?.remove();
+    diffRoot = null;
     anchorNode = null;
     diffBar?.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.mode === "unified");
@@ -696,9 +852,9 @@ export function mountDocDiff(doc, articleEl, actionsHostEl) {
     entryBtn.setAttribute("aria-pressed", "false");
     entryBtn.setAttribute("aria-label", openLabel);
     entryBtn.title = openLabel;
+    window.scrollTo({ top: scrollYBefore, behavior: "instant" });
     const tocEl = document.querySelector("#toc");
     if (tocEl) mountTocIndicator(tocEl, articleEl);
-    window.scrollTo({ top: scrollYBefore, behavior: "instant" });
   }
 
   entryBtn.addEventListener("click", () => {
