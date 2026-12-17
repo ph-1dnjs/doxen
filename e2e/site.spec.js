@@ -990,6 +990,19 @@ test('comment panels open beside the document and stay within the viewport', asy
       const toggle = page.getByRole('button', { name: '☰ 목차' });
       await expect(toggle).toBeVisible();
       await toggle.click();
+  const cell = table.locator('td').first();
+  await expect(cell.locator('.comment-trigger')).toBeHidden();
+  await cell.locator('.comment-anchor').evaluate((anchor) => {
+    window.getSelection().setBaseAndExtent(anchor.firstChild, 0, anchor.firstChild, 3);
+  });
+  await cell.dispatchEvent('mouseup');
+  await page.getByRole('button', { name: '댓글 추가' }).click();
+  const input = cell.getByLabel('댓글 내용');
+  await expect(input).toBeFocused();
+  await expect(cell.locator('.comment-draft-highlight')).toHaveText('SAP');
+  const cellBounds = await cell.boundingBox();
+  expect((await cell.locator('.comment-panel').boundingBox()).y).toBeGreaterThan(cellBounds.y);
+  await page.keyboard.press('Escape');
       await expect(page.locator('#compact-toc-links')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('#compact-toc-links')).toBeHidden();

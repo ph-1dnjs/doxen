@@ -53,7 +53,7 @@ export async function attachComments(article, documentId, commentId) {
   const header = document.querySelector('.site-header');
   function positionCommentPanel(panel) {
     const trigger = panel.previousElementSibling;
-    const anchor = trigger.hidden ? panel.parentElement : trigger;
+    const anchor = trigger.getClientRects().length ? trigger : panel.parentElement;
     const top = header.getBoundingClientRect().bottom + 12;
     const contentRight = content.getBoundingClientRect().right;
     panel.style.maxHeight = `${window.innerHeight - top - 12}px`;
