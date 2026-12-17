@@ -941,7 +941,7 @@ function render() {
     $("#article").dataset.commentDocument === nextCurrent.id
   ) {
     releaseAnchor?.();
-    closeWideNav();
+    if (wideNav?.panel?.id !== "document-sidebar") closeWideNav();
     $('#compact-toc-links').hidden = true;
     $('#compact-toc-toggle').setAttribute('aria-expanded', 'false');
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
