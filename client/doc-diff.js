@@ -830,7 +830,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
           historyCache.set(doc.history.url, historyData);
         }
       }
-      if (!historyData?.versions || historyData.versions.length < 2) return;
+      if (signal.aborted || !historyData?.versions || historyData.versions.length < 2) return;
 
       createDiffChrome();
       const scrollYBefore = window.scrollY;
@@ -842,6 +842,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
       diffRoot = document.createElement("div");
       diffRoot.className = "doc-diff-root";
 
+      articleEl.dispatchEvent(new Event("diff-enter"));
       diffOn = true;
       document.body.classList.add("is-diff-mode");
       document.body.classList.toggle("is-diff-split", mode === "split");
@@ -884,6 +885,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
     }
     diffRoot?.remove();
     diffRoot = null;
+    articleEl.dispatchEvent(new Event("diff-exit"));
     anchorNode = null;
     diffBar?.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.mode === "unified");

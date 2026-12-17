@@ -1,4 +1,5 @@
 const api = "/__doxen/comments";
+const inDiffMode = () => document.body.classList.contains('is-diff-mode');
 const avatarColors = ['#2F6B4F', '#3E5BA9', '#9A4D16', '#6D4AA8', '#0E7490', '#9F1239'];
 function avatarColor(author, index) {
   if (Number.isInteger(index) && index >= 0) return avatarColors[index % avatarColors.length];
@@ -14,6 +15,10 @@ export async function attachComments(article, documentId, commentId) {
   catch { return; }
   if (!response.ok || !article.isConnected || article.dataset.commentDocument !== documentId) return;
   let comments = await response.json();
+  // Wait for the original blocks if the comparison opened during the request.
+  if (inDiffMode()) {
+    await new Promise((resolve) => article.addEventListener('diff-exit', resolve, { once: true }));
+  }
   let viewer = '';
   try { viewer = decodeURIComponent(response.headers.get('X-Doxen-Viewer') || ''); } catch { /* 이전 서버 응답 */ }
   const viewerIndexValue = response.headers.get('X-Doxen-Avatar-Index');
@@ -73,6 +78,7 @@ export async function attachComments(article, documentId, commentId) {
     for (const trigger of article.querySelectorAll('.comment-trigger.is-open')) trigger.classList.remove('is-open');
     document.body.classList.remove('comment-card-open');
   };
+  article.addEventListener('diff-enter', dismissComment, { signal: dismissController.signal });
   document.addEventListener('pointerdown', (event) => {
     if (!event.target.closest('.comment-panel, .comment-trigger, .comment-selection-trigger, .comment-delete-dialog')) dismissComment();
   }, { signal: dismissController.signal });
@@ -103,6 +109,7 @@ export async function attachComments(article, documentId, commentId) {
     if (!popover.contains(event.target)) popover.hidden = true;
   };
   article.onmouseup = () => {
+    if (inDiffMode()) return;
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || !selection.toString().trim()) return;
     const start = selection.anchorNode?.parentElement?.closest('.comment-anchor');
@@ -387,6 +394,7 @@ export async function attachComments(article, documentId, commentId) {
       form.append(row, foot, error);
       form.onsubmit = async (event) => {
         event.preventDefault();
+        if (inDiffMode()) return;
         submit.disabled = true;
         hint.textContent = '등록 중…';
         foot.hidden = false;
@@ -405,6 +413,7 @@ export async function attachComments(article, documentId, commentId) {
       panel.append(form);
     }
     function openPanel(quote = '', range, focus = true) {
+      if (inDiffMode()) return;
       clearDraftHighlight();
       for (const other of article.querySelectorAll('.comment-anchor > .comment-panel')) other.hidden = true;
       for (const other of article.querySelectorAll('.comment-trigger.is-open')) other.classList.remove('is-open');

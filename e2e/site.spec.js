@@ -933,6 +933,39 @@ test('table cell comments stay usable without adding horizontal overflow', async
     return route.request().method() === 'POST'
       ? route.fulfill({ status: 201, json: { ...comment, ...route.request().postDataJSON(), id: '2', mine: true } })
       : route.fulfill({ json: [comment] });
+test('history comparison hides comments until the original document returns', async ({ page }) => {
+  const html = '<h1>테스트</h1><p>현재 본문</p>';
+  await page.route('**/site.json', (route) => route.fulfill({ json: {
+    title: '문서', tabs: [{ slug: 'guide', title: '안내' }],
+    documents: [{ id: 'guide/test', tab: 'guide', path: 'test.md', title: '테스트', toc: [], sections: [], html,
+      history: { url: 'history.json', count: 2, latestVersion: 'v2' } }],
+  } }));
+  await page.route('**/history.json', (route) => route.fulfill({ json: { versions: [
+    { version: 'v2', html }, { version: 'v1', html: '<h1>테스트</h1><p>이전 본문</p>' },
+  ] } }));
+  await page.route('**/__doxen/comments**', (route) => route.fulfill({ json: [
+    { id: '1', block: JSON.stringify(['테스트', 0]), quote: '테스트', author: 'a@example.com', body: '댓글', created_at: '2026-11-11T00:00:00Z' },
+  ] }));
+  await page.goto('./');
+  const trigger = page.locator('.document-title .comment-trigger');
+  await trigger.click();
+  await page.locator('.doc-diff-entry').click();
+  await expect(page.locator('.doc-diff-root')).toBeVisible();
+  await expect(trigger).toBeHidden();
+  await expect(page.locator('.comment-panel:visible')).toHaveCount(0);
+  await page.getByLabel('문서 액션 더보기').click();
+  await expect(page.locator('#show-all-comments')).toBeHidden();
+  await page.getByLabel('문서 액션 더보기').click();
+  const title = page.locator('.document-title h1');
+  await title.evaluate((node) => window.getSelection().selectAllChildren(node));
+  await title.dispatchEvent('mouseup');
+  await expect(page.locator('.comment-selection-trigger')).toBeHidden();
+  await page.locator('.doc-diff-entry').click();
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(page.getByRole('textbox', { name: '댓글 내용' })).toBeFocused();
+});
+
   });
   await page.goto('./#/guide%2Ftest');
   const table = page.locator('.table-scroll');

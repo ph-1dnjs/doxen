@@ -4010,6 +4010,13 @@ a.doc-card:hover .doc-card-arrow {
   border: 1px solid #e5e7eb;
   box-shadow: 0 10px 30px #11182720;
 }
+body.is-diff-mode :is(#show-all-comments, .comment-trigger, .comment-selection-trigger, .comment-panel, .comment-orphans) {
+  display: none;
+}
+body.is-diff-mode #article .comment-highlight {
+  background: transparent;
+  border-bottom: 0;
+}
 body.is-diff-mode .doc-diff-bar {
   display: block;
 }
