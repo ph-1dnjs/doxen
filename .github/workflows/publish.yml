@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
       - run: npm publish
 
   publish-beta:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/rag-beta')
+    if: github.ref == 'refs/heads/codex/rag-beta'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,7 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Require a beta package version
-        run: node -e "if (!/^\\d+\\.\\d+\\.\\d+-beta\\.\\d+$/.test(require('./package.json').version)) process.exit(1)"
+        run: node -e 'if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(require("./package.json").version)) process.exit(1)'
       - run: npm ci
       - run: npm run check
       - run: npm run build

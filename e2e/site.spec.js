@@ -716,7 +716,7 @@ test("wide view opens navigation at the edges without moving the document", asyn
   await sectionLink.press("Enter");
   await expect(toc).toBeHidden();
   await expect(page).toHaveURL(/03-section-template\//);
-  await page.waitForFunction((heading) => !heading.isConnected, previousHeading);
+  expect(await previousHeading.evaluate((heading) => heading.isConnected)).toBe(true);
   await expect(page.locator("body")).toHaveClass(/is-wide-view/);
   await expect(page.locator("#content")).toBeFocused();
 

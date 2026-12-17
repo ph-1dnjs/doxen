@@ -47,6 +47,12 @@ export async function extendSiteFiles(files, config) {
   const doc = site.documents.find((item) => item.id === config.api.document);
   if (!doc) throw new Error(`API 문서를 찾을 수 없습니다: ${config.api.document}`);
   doc.apiReference = true;
+  if (config.api.consoleUrl) {
+    doc.apiConsole = {
+      url: config.api.consoleUrl,
+      label: config.api.consoleLabel || "API 콘솔 바로가기",
+    };
+  }
   files.set("/site.json", Buffer.from(JSON.stringify(site)));
   for (const name of ["index.html", "viewer.js", "standalone.js", "model.js", "viewer.css", "page.js", "page.css"]) {
     files.set(`/api-reference/${name}`, await readFile(path.join(client, name)));

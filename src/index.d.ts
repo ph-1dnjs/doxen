@@ -4,7 +4,14 @@ export interface DocsConfig {
   repository?: string;
   color?: string;
   icon?: string | { background?: string; color?: string; border?: string };
-  api?: { document: string; spec?: string; metadata?: string };
+  api?: {
+    document: string;
+    spec?: string;
+    metadata?: string;
+    consoleUrl?: string;
+    swaggerUrl?: string;
+    consoleLabel?: string;
+  };
   deploy?: {
     project: string;
     workersAiFree?: boolean;

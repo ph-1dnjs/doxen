@@ -117,6 +117,23 @@ export async function loadConfig(cwd, configPath) {
       if (!inside(root, parent) || !inside(root, actual)) throw new Error(`api.${key}는 설정 파일 하위 경로여야 합니다.`);
       api[key] = target;
     }
+    const rawConsoleUrl = value.consoleUrl ?? value.swaggerUrl;
+    if (rawConsoleUrl !== undefined) {
+      if (typeof rawConsoleUrl !== "string" || !rawConsoleUrl.trim())
+        throw new Error("api.consoleUrl은 비어 있지 않은 URL 문자열이어야 합니다.");
+      let parsedUrl;
+      try { parsedUrl = new URL(rawConsoleUrl.trim()); } catch {
+        throw new Error(`올바른 api.consoleUrl이 아닙니다: ${rawConsoleUrl}`);
+      }
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:")
+        throw new Error(`api.consoleUrl은 http 또는 https URL이어야 합니다: ${rawConsoleUrl}`);
+      api.consoleUrl = parsedUrl.href;
+    }
+    if (value.consoleLabel !== undefined) {
+      if (typeof value.consoleLabel !== "string" || !value.consoleLabel.trim())
+        throw new Error("api.consoleLabel은 비어 있지 않은 문자열이어야 합니다.");
+      api.consoleLabel = value.consoleLabel.trim();
+    }
     if (api.spec === api.metadata) throw new Error("API 명세와 메타데이터 경로는 달라야 합니다.");
   }
   let repository;
