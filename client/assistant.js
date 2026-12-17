@@ -28,11 +28,13 @@ export function initAssistant(site) {
     const saved = JSON.parse(localStorage.getItem(historyKey) || "null");
     if (Array.isArray(saved?.conversations)) {
       conversations = saved.conversations.filter((chat) => chat && typeof chat.id === "string" && Array.isArray(chat.messages)).slice(-20).map((chat) => ({ id: chat.id, messages: validHistory(chat.messages), ...(Number.isFinite(chat.startedAt) ? { startedAt: chat.startedAt } : {}) }));
-      currentId = typeof saved.currentId === "string" ? saved.currentId : currentId;
-      history = conversations.find((chat) => chat.id === currentId)?.messages || [];
     } else {
-      history = validHistory(JSON.parse(sessionStorage.getItem(historyKey) || "[]"));
-      if (history.length) { conversations.push({ id: currentId, messages: history }); localStorage.setItem(historyKey, JSON.stringify({ currentId, conversations })); sessionStorage.removeItem(historyKey); }
+      const previous = validHistory(JSON.parse(sessionStorage.getItem(historyKey) || "[]"));
+      if (previous.length) {
+        conversations.push({ id: crypto.randomUUID(), messages: previous });
+        localStorage.setItem(historyKey, JSON.stringify({ conversations }));
+        sessionStorage.removeItem(historyKey);
+      }
     }
   } catch { /* Storage may be disabled or contain invalid data. */ }
   const confirmDialog = document.querySelector("#assistant-confirm");
@@ -77,7 +79,7 @@ export function initAssistant(site) {
       conversations = conversations.slice(-20);
     }
     updateHistorySelect();
-    try { localStorage.setItem(historyKey, JSON.stringify({ currentId, conversations })); }
+    try { localStorage.setItem(historyKey, JSON.stringify({ conversations })); }
     catch { status.textContent = "브라우저 저장 공간을 사용할 수 없어 새로고침 후 대화가 사라질 수 있습니다."; }
   };
   let worker;
@@ -171,7 +173,6 @@ export function initAssistant(site) {
     messages.scrollTop = messages.scrollHeight;
     return element;
   };
-  for (const item of history) message(item.text, item.kind, item.sources);
   updateHistorySelect();
   renderFaqs();
   const addMessage = (text, kind, sources = []) => {

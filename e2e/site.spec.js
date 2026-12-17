@@ -207,6 +207,9 @@ test("document assistant falls back to local search when models cannot load", as
   await expect(page.locator(".assistant-message")).toHaveCount(0);
   const otherTab = await page.context().newPage();
   await otherTab.goto("./");
+  await expect(page.locator(".assistant-message")).toHaveCount(0);
+  await page.getByRole("button", { name: "이전 대화" }).click();
+  await page.locator(".assistant-history-card").getByRole("button", { name: /Doxen/ }).click();
   await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
   await otherTab.getByRole("button", { name: "대화", exact: true }).click();
   await otherTab.getByRole("button", { name: "이전 대화" }).click();
@@ -216,7 +219,7 @@ test("document assistant falls back to local search when models cannot load", as
   await otherTab.reload();
   await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
   await otherTab.getByRole("button", { name: "대화", exact: true }).click();
-  await expect(otherTab.locator(".assistant-message.user").first()).toHaveText("Doxen");
+  await expect(otherTab.locator(".assistant-message")).toHaveCount(0);
   await otherTab.close();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.locator("#assistant-panel")).toBeHidden();
@@ -240,6 +243,9 @@ test("folder spreadsheet opens and switches sheets", async ({ page }) => {
   await page.route("**/site.json", (route) => route.fulfill({ json: {
     title: "문서", tabs: [{ slug: "guide", title: "안내" }],
     documents: [{ id: "guide/자료/보고서.xlsx", tab: "guide", path: "자료/보고서.xlsx", title: "보고서.xlsx", toc: [], sections: [], spreadsheet: { data: "./assets/sheets.json", file: "./assets/report.xlsx" } }],
+  await expect(page.locator(".assistant-message")).toHaveCount(0);
+  await page.getByRole("button", { name: "이전 대화" }).click();
+  await page.locator(".assistant-history-card").getByRole("button", { name: /기존 질문/ }).click();
   } }));
   await page.route("**/assets/sheets.json", (route) => route.fulfill({ json: [
     { sheet: "첫째", data: [["이름", 42]] },
