@@ -105,6 +105,17 @@ test("assistant welcome card appears above the overlapping header", async ({ pag
   await expect(page.getByRole("textbox", { name: "문서에 질문하기" })).toBeVisible();
 });
 
+test("assistant toggle stays aligned with back to top when resizing", async ({ page }) => {
+  await page.goto("./");
+  for (const width of [481, 480, 375]) {
+    await page.setViewportSize({ width, height: 600 });
+    const toggle = await page.locator("#assistant-toggle").boundingBox();
+    const top = await page.locator("#back-to-top").boundingBox();
+    expect(toggle.x + toggle.width / 2).toBeCloseTo(top.x + top.width / 2);
+    expect(width - toggle.x - toggle.width).toBe(24);
+  }
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 667 }]) {
   test(`assistant chat layout keeps its header and suggestions accessible at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -196,6 +207,9 @@ test("document assistant falls back to local search when models cannot load", as
   await page.reload();
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
   await page.getByRole("button", { name: "대화", exact: true }).click();
+  await expect(page.locator(".assistant-message")).toHaveCount(0);
+  await page.getByRole("button", { name: "이전 대화" }).click();
+  await page.locator(".assistant-history-card").getByRole("button", { name: /Doxen/ }).click();
   await expect(page.locator(".assistant-message.user").first()).toHaveText("Doxen");
   await expect(page.locator(".assistant-message.bot").first()).toHaveText(answer);
   await expect(page.locator(".assistant-sources a")).toHaveCount(0);
@@ -207,9 +221,6 @@ test("document assistant falls back to local search when models cannot load", as
   await expect(page.locator(".assistant-message")).toHaveCount(0);
   const otherTab = await page.context().newPage();
   await otherTab.goto("./");
-  await expect(page.locator(".assistant-message")).toHaveCount(0);
-  await page.getByRole("button", { name: "이전 대화" }).click();
-  await page.locator(".assistant-history-card").getByRole("button", { name: /Doxen/ }).click();
   await otherTab.getByRole("button", { name: "문서 도우미 열기" }).click();
   await otherTab.getByRole("button", { name: "대화", exact: true }).click();
   await otherTab.getByRole("button", { name: "이전 대화" }).click();
@@ -232,6 +243,9 @@ test("document assistant preserves history from the previous tab storage", async
   await page.goto("./");
   await page.getByRole("button", { name: "문서 도우미 열기" }).click();
   await page.getByRole("button", { name: "대화", exact: true }).click();
+  await expect(page.locator(".assistant-message")).toHaveCount(0);
+  await page.getByRole("button", { name: "이전 대화" }).click();
+  await page.locator(".assistant-history-card").getByRole("button", { name: /기존 질문/ }).click();
   await expect(page.locator(".assistant-message.user")).toHaveText("기존 질문");
   await expect(page.locator(".assistant-message.bot")).toHaveText("기존 답변");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(`doxen-assistant:${location.pathname}`)));
@@ -243,9 +257,6 @@ test("folder spreadsheet opens and switches sheets", async ({ page }) => {
   await page.route("**/site.json", (route) => route.fulfill({ json: {
     title: "문서", tabs: [{ slug: "guide", title: "안내" }],
     documents: [{ id: "guide/자료/보고서.xlsx", tab: "guide", path: "자료/보고서.xlsx", title: "보고서.xlsx", toc: [], sections: [], spreadsheet: { data: "./assets/sheets.json", file: "./assets/report.xlsx" } }],
-  await expect(page.locator(".assistant-message")).toHaveCount(0);
-  await page.getByRole("button", { name: "이전 대화" }).click();
-  await page.locator(".assistant-history-card").getByRole("button", { name: /기존 질문/ }).click();
   } }));
   await page.route("**/assets/sheets.json", (route) => route.fulfill({ json: [
     { sheet: "첫째", data: [["이름", 42]] },
@@ -922,23 +933,6 @@ test("comments attach a selected passage and remain expanded", async ({ page }) 
   await expect(page.locator(".comment-list details, .comment-list summary")).toHaveCount(0);
 });
 
-test('table cell comments stay usable without adding horizontal overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 1800, height: 900 });
-  await page.route('**/site.json', (route) => route.fulfill({ json: {
-    title: '문서', tabs: [{ slug: 'guide', title: '안내' }],
-    documents: [{
-      id: 'guide/test', tab: 'guide', path: 'test.md', title: '이슈 모니터링', toc: [{ title: '연동 오류', anchor: 'errors', level: 2 }], sections: [],
-      html: '<h1>이슈 모니터링</h1><h2 id="errors">연동 오류</h2><table><thead><tr><th>기능명</th><th>비고</th></tr></thead><tbody><tr><td>SAP 연동 오류</td><td>처리 내역</td></tr></tbody></table>',
-    }],
-  } }));
-  await page.route('**/__doxen/comments**', (route) => {
-    const comment = {
-      id: '1', block: JSON.stringify(['처리 내역', 0]),
-      author: 'a@example.com', body: '기존 댓글', quote: '', created_at: '2026-11-11T00:00:00Z',
-    };
-    return route.request().method() === 'POST'
-      ? route.fulfill({ status: 201, json: { ...comment, ...route.request().postDataJSON(), id: '2', mine: true } })
-      : route.fulfill({ json: [comment] });
 test('history comparison hides comments until the original document returns', async ({ page }) => {
   const html = '<h1>테스트</h1><p>현재 본문</p>';
   await page.route('**/site.json', (route) => route.fulfill({ json: {
@@ -972,6 +966,23 @@ test('history comparison hides comments until the original document returns', as
   await expect(page.getByRole('textbox', { name: '댓글 내용' })).toBeFocused();
 });
 
+test('table cell comments stay usable without adding horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.route('**/site.json', (route) => route.fulfill({ json: {
+    title: '문서', tabs: [{ slug: 'guide', title: '안내' }],
+    documents: [{
+      id: 'guide/test', tab: 'guide', path: 'test.md', title: '이슈 모니터링', toc: [{ title: '연동 오류', anchor: 'errors', level: 2 }], sections: [],
+      html: '<h1>이슈 모니터링</h1><h2 id="errors">연동 오류</h2><table><thead><tr><th>기능명</th><th>비고</th></tr></thead><tbody><tr><td>SAP 연동 오류</td><td>처리 내역</td></tr></tbody></table>',
+    }],
+  } }));
+  await page.route('**/__doxen/comments**', (route) => {
+    const comment = {
+      id: '1', block: JSON.stringify(['처리 내역', 0]),
+      author: 'a@example.com', body: '기존 댓글', quote: '', created_at: '2026-11-11T00:00:00Z',
+    };
+    return route.request().method() === 'POST'
+      ? route.fulfill({ status: 201, json: { ...comment, ...route.request().postDataJSON(), id: '2', mine: true } })
+      : route.fulfill({ json: [comment] });
   });
   await page.goto('./#/guide%2Ftest');
   const table = page.locator('.table-scroll');
@@ -979,6 +990,19 @@ test('history comparison hides comments until the original document returns', as
   const trigger = table.getByRole('button', { name: /댓글 \d+개 더보기/ });
   await expect(trigger).toBeVisible();
   await expect.poll(overflow).toBe(0);
+  const cell = table.locator('td').first();
+  await expect(cell.locator('.comment-trigger')).toBeHidden();
+  await cell.locator('.comment-anchor').evaluate((anchor) => {
+    window.getSelection().setBaseAndExtent(anchor.firstChild, 0, anchor.firstChild, 3);
+  });
+  await cell.dispatchEvent('mouseup');
+  await page.getByRole('button', { name: '댓글 추가' }).click();
+  const input = cell.getByLabel('댓글 내용');
+  await expect(input).toBeFocused();
+  await expect(cell.locator('.comment-draft-highlight')).toHaveText('SAP');
+  const cellBounds = await cell.boundingBox();
+  expect((await cell.locator('.comment-panel').boundingBox()).y).toBeGreaterThan(cellBounds.y);
+  await page.keyboard.press('Escape');
   await trigger.click();
   const panel = table.locator('.comment-panel:not([hidden])');
   await expect(panel.getByText('기존 댓글')).toBeInViewport();
@@ -1029,19 +1053,6 @@ test('comment panels open beside the document and stay within the viewport', asy
       const toggle = page.getByRole('button', { name: '☰ 목차' });
       await expect(toggle).toBeVisible();
       await toggle.click();
-  const cell = table.locator('td').first();
-  await expect(cell.locator('.comment-trigger')).toBeHidden();
-  await cell.locator('.comment-anchor').evaluate((anchor) => {
-    window.getSelection().setBaseAndExtent(anchor.firstChild, 0, anchor.firstChild, 3);
-  });
-  await cell.dispatchEvent('mouseup');
-  await page.getByRole('button', { name: '댓글 추가' }).click();
-  const input = cell.getByLabel('댓글 내용');
-  await expect(input).toBeFocused();
-  await expect(cell.locator('.comment-draft-highlight')).toHaveText('SAP');
-  const cellBounds = await cell.boundingBox();
-  expect((await cell.locator('.comment-panel').boundingBox()).y).toBeGreaterThan(cellBounds.y);
-  await page.keyboard.press('Escape');
       await expect(page.locator('#compact-toc-links')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('#compact-toc-links')).toBeHidden();

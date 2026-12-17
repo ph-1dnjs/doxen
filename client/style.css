@@ -1589,7 +1589,7 @@ article .document-actions-menu a:not(.folder-cards a) { text-decoration: none; }
 .assistant-form input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; } .assistant-form button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, #009dff); color: white; cursor: pointer; } .assistant-form button:disabled { opacity: .5; }
 .assistant-bottom { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-top: 1px solid #ecedef; background: white; color: #6b7280; font-size: 12px; } .assistant-bottom button { border: 0; background: none; color: inherit; cursor: pointer; }
 .assistant-bottom select { flex: 1; min-width: 0; margin: 0 8px; color: inherit; font: inherit; }
-@media (max-width: 480px) { .assistant-panel { right: 12px; bottom: 88px; width: calc(100% - 24px); height: min(640px, calc(100dvh - 108px)); } .assistant-toggle { right: 16px; bottom: 16px; } }
+@media (max-width: 480px) { .assistant-panel { right: 12px; bottom: 88px; width: calc(100% - 24px); height: min(640px, calc(100dvh - 108px)); } .assistant-toggle { bottom: 16px; } }
 
 /* 문서 도우미 패널 */
 .assistant-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
