@@ -12,6 +12,7 @@ import { inside } from "./config.js";
 import { highlightCode } from "./highlight.js";
 import { calloutPlugin } from "./callout.js";
 import { extractFigmaSource, parseFigmaUrl } from "./figma.js";
+import { collectDocumentHistory } from "./history.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -468,49 +469,83 @@ export async function collectSite(config) {
     doc.sections = sections
       .filter((section) => section.text.trim())
       .map((section) => ({ ...section, title: section.title || doc.title }));
-    doc.html = sanitizeHtml(md.renderer.render(tokens, md.options, {}), {
-      allowedTags: [
-        ...sanitizeHtml.defaults.allowedTags,
-        "img",
-        "input",
-        "button",
-        "section",
-        "aside",
-        "mark",
-        "label",
-      ],
-      allowedAttributes: {
-        ...sanitizeHtml.defaults.allowedAttributes,
-        "*": ["class", "id"],
-        aside: ["class", "id", "data-callout"],
-        div: [
-          "class",
-          "id",
-          "data-figma-index",
-          "data-cols",
-          "data-doc-tabs",
-          "role",
-          "aria-labelledby",
-          "hidden",
+    const sanitizeDocumentHtml = (rawHtml) =>
+      sanitizeHtml(rawHtml, {
+        allowedTags: [
+          ...sanitizeHtml.defaults.allowedTags,
+          "img",
+          "input",
+          "button",
+          "section",
+          "aside",
+          "mark",
+          "label",
         ],
-        a: ["href", "title", "target", "rel", "aria-label"],
-        img: ["src", "alt", "title"],
-        input: ["id", "type", "data-section-search", "placeholder"],
-        label: ["for"],
-        button: [
-          "type",
-          "role",
-          "aria-selected",
-          "aria-controls",
-          "data-tab-index",
-          "data-find-prev",
-          "data-find-next",
-          "data-figma-select",
-          "aria-label",
-        ],
-        span: ["class", "aria-live", "aria-hidden"],
-      },
+        allowedAttributes: {
+          ...sanitizeHtml.defaults.allowedAttributes,
+          "*": ["class", "id"],
+          aside: ["class", "id", "data-callout"],
+          div: [
+            "class",
+            "id",
+            "data-figma-index",
+            "data-cols",
+            "data-doc-tabs",
+            "role",
+            "aria-labelledby",
+            "hidden",
+          ],
+          a: ["href", "title", "target", "rel", "aria-label"],
+          img: ["src", "alt", "title"],
+          input: ["id", "type", "data-section-search", "placeholder"],
+          label: ["for"],
+          button: [
+            "type",
+            "role",
+            "aria-selected",
+            "aria-controls",
+            "data-tab-index",
+            "data-find-prev",
+            "data-find-next",
+            "data-figma-select",
+            "aria-label",
+          ],
+          span: ["class", "aria-live", "aria-hidden"],
+        },
+      });
+    doc.html = sanitizeDocumentHtml(md.renderer.render(tokens, md.options, {}));
+    const renderHistoryHtml = (rawSource) => {
+      const revSlugger = new GithubSlugger();
+      const revTokens = md.parse(rawSource, {});
+      for (let idx = 0; idx < revTokens.length; idx++) {
+        if (revTokens[idx].type !== "heading_open") continue;
+        const headingTitle = inlineText(revTokens[idx + 1]);
+        const headingAnchor = revSlugger.slug(headingTitle) || revSlugger.slug("section");
+        revTokens[idx].attrSet("id", headingAnchor);
+      }
+      transformCardContainers(revTokens);
+      transformTabContainers(revTokens);
+      return sanitizeDocumentHtml(md.renderer.render(revTokens, md.options, {}));
+    };
+    const history = await collectDocumentHistory(doc.file, {
+      root: config.root,
+      repository: config.repository,
+      renderHtml: renderHistoryHtml,
     });
+    if (history) {
+      const historyPayload = Buffer.from(JSON.stringify(history));
+      const historyHash = createHash("sha256")
+        .update(historyPayload)
+        .digest("hex")
+        .slice(0, 20);
+      assets.set(`${historyHash}.history.json`, historyPayload);
+      doc.history = {
+        url: `./assets/${historyHash}.history.json`,
+        count: history.versions.length,
+        latestVersion: history.versions[0].version,
+        ...(history.historyUrl ? { historyUrl: history.historyUrl } : {}),
+      };
+    }
     delete doc.source;
     delete doc.file;
   }
