@@ -300,6 +300,20 @@ export function unmountDocDiff() {
 
 const HISTORY_ICON =
   '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
+const CHEVRON_DOWN_ICON =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const CHEVRON_UP_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+const CHEVRON_DOWN_NAV_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const ARROW_RIGHT_ICON =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
+const CLOSE_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+const SEARCH_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+const CHECK_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
 export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
   unmountDocDiff();
@@ -325,6 +339,8 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
   let currentIdx = 0;
   let activeTarget = null;
   let followRaf = 0;
+  let scrollEndCleanup = null;
+  let isAutoScrolling = false;
   let savedNodes = null;
   let anchorNode = null;
   let diffBar = null;
@@ -342,10 +358,13 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
   }
 
   function stopFollowingPopover() {
+    isAutoScrolling = false;
     if (followRaf) {
       cancelAnimationFrame(followRaf);
       followRaf = 0;
     }
+    scrollEndCleanup?.();
+    scrollEndCleanup = null;
   }
 
   function closePopover() {
@@ -429,9 +448,9 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
     const base = historyData.versions[baseIdx];
     const curr = historyData.versions[targetIdx];
     diffBar.querySelector(".doc-diff-counter").textContent = `${currentIdx + 1} / ${changes.length}`;
-    popover.querySelector(".doc-diff-pop-index").textContent = `${currentIdx + 1}/${changes.length}`;
-    popover.querySelector(".doc-diff-pop-prev-label").textContent = `기준 버전 (${base.version})`;
-    popover.querySelector(".doc-diff-pop-curr-label").textContent = `비교 버전 (${curr.version})`;
+    popover.querySelector(".doc-diff-pop-index").textContent = `${currentIdx + 1} / ${changes.length}`;
+    popover.querySelector(".doc-diff-pop-prev-label").textContent = `${base.version} · 이전`;
+    popover.querySelector(".doc-diff-pop-curr-label").textContent = `${curr.version} · 현재`;
     popover.querySelector(".doc-diff-pop-prev-text").textContent =
       target.dataset.diffPrev || "(이전 버전에 없던 신규 내용)";
     popover.querySelector(".doc-diff-pop-curr-text").textContent = normalizeDiffText(target.textContent);
@@ -450,20 +469,20 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
       return;
     }
 
-    // Off-screen target: keep popover hidden during smooth scroll so it never flashes at a stale edge
+    // Off-screen target: keep popover hidden during smooth scroll until it truly lands in view
     popover.classList.remove("is-visible");
     popover.setAttribute("aria-hidden", "true");
+    isAutoScrolling = true;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
 
-    let lastTop = NaN;
-    let stableFrames = 0;
-    let frames = 0;
     const revealAtFinalPosition = () => {
+      stopFollowingPopover();
       if (activeTarget !== target) return;
-      positionPopover(target);
-      popover.classList.add("is-visible");
-      popover.setAttribute("aria-hidden", "false");
+      if (positionPopover(target)) {
+        popover.classList.add("is-visible");
+        popover.setAttribute("aria-hidden", "false");
+      }
     };
     if (reduce) {
       followRaf = requestAnimationFrame(() => {
@@ -472,20 +491,29 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
       });
       return;
     }
-    const track = () => {
+
+    const onScrollEnd = () => revealAtFinalPosition();
+    window.addEventListener("scrollend", onScrollEnd, { once: true });
+    scrollEndCleanup = () => window.removeEventListener("scrollend", onScrollEnd);
+
+    const startedAt = performance.now();
+    let lastTop = Math.round(target.getBoundingClientRect().top);
+    let lastMovedAt = startedAt;
+    const track = (now) => {
       if (activeTarget !== target) {
-        followRaf = 0;
+        stopFollowingPopover();
         return;
       }
-      const top = Math.round(target.getBoundingClientRect().top);
-      if (top === lastTop && frames >= 4) stableFrames += 1;
-      else {
-        stableFrames = 0;
+      const rect = target.getBoundingClientRect();
+      const top = Math.round(rect.top);
+      const inSafeView = rect.bottom >= headerBottom && rect.top <= window.innerHeight - dockHeight;
+      if (top !== lastTop) {
         lastTop = top;
+        lastMovedAt = now;
       }
-      frames += 1;
-      if (stableFrames >= 3 || frames >= 45) {
-        followRaf = 0;
+      const settled = inSafeView && now - lastMovedAt >= 80 && now - startedAt >= 120;
+      const timedOut = now - startedAt >= 2500;
+      if (settled || timedOut) {
         revealAtFinalPosition();
       } else {
         followRaf = requestAnimationFrame(track);
@@ -503,20 +531,28 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
       .filter(({ v }) =>
         !q || `${v.version} ${formatShortDate(v.date)} ${v.author} ${v.message}`.toLowerCase().includes(q),
       );
+    const latestYear = formatShortDate(historyData.versions[0]?.date).slice(0, 4);
+    const formatPickerDate = (dateStr) => {
+      const full = formatShortDate(dateStr);
+      if (!full) return "";
+      if (latestYear && full.startsWith(`${latestYear}-`)) return full.slice(5).replace("-", ".");
+      return full.replaceAll("-", ".");
+    };
     list.innerHTML = filtered.length
       ? filtered
-          .map(
-            ({ v, idx }) => `
+          .map(({ v, idx }) => {
+            const meta = [formatPickerDate(v.date), v.author].filter(Boolean).join(" · ");
+            return `
             <button type="button" class="doc-diff-picker-item${idx === selected ? " is-selected" : ""}" data-idx="${idx}">
               <span class="doc-diff-picker-top">
-                <strong>${escapeHtml(v.version)}</strong>
+                <strong class="doc-diff-picker-ver">${escapeHtml(v.version)}</strong>
                 ${idx === 0 ? '<span class="doc-diff-pill-latest">최신</span>' : ""}
-                <span>${escapeHtml(v.author || "")}</span>
-                <span class="doc-diff-picker-date">${escapeHtml(formatShortDate(v.date))}</span>
+                <span class="doc-diff-picker-meta">${escapeHtml(meta)}</span>
+                ${idx === selected ? `<span class="doc-diff-picker-check" aria-hidden="true">${CHECK_ICON}</span>` : ""}
               </span>
               <span class="doc-diff-picker-msg">${escapeHtml(v.message || v.shortHash)}</span>
-            </button>`,
-          )
+            </button>`;
+          })
           .join("")
       : '<div class="doc-diff-picker-empty">일치하는 버전이 없습니다</div>';
 
@@ -533,12 +569,17 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
     if (!diffBar || !historyData) return;
     const base = historyData.versions[baseIdx];
     const target = historyData.versions[targetIdx];
+    const shortLabel = (version, idx) => {
+      if (idx === 0) return "최신";
+      const d = formatShortDate(version.date);
+      return d ? d.slice(5).replace("-", ".") : version.shortHash;
+    };
     const basePicker = diffBar.querySelector('[data-picker="base"]');
     const targetPicker = diffBar.querySelector('[data-picker="target"]');
     basePicker.querySelector(".v-tag").textContent = base.version;
-    basePicker.querySelector(".v-label").textContent = `${formatShortDate(base.date).slice(5)} · ${base.message || base.shortHash}`;
+    basePicker.querySelector(".v-label").textContent = `· ${shortLabel(base, baseIdx)}`;
     targetPicker.querySelector(".v-tag").textContent = target.version;
-    targetPicker.querySelector(".v-label").textContent = `${formatShortDate(target.date).slice(5)} · ${target.message || target.shortHash}`;
+    targetPicker.querySelector(".v-label").textContent = `· ${shortLabel(target, targetIdx)}`;
   }
 
   function createDiffChrome() {
@@ -551,10 +592,11 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
         <button type="button" class="doc-diff-picker-trigger" aria-expanded="false">
           <span class="v-tag"></span>
           <span class="v-label"></span>
-          <span class="v-caret" aria-hidden="true">▾</span>
+          <span class="v-caret" aria-hidden="true">${CHEVRON_DOWN_ICON}</span>
         </button>
         <div class="doc-diff-picker-menu">
           <div class="doc-diff-picker-search-wrap">
+            <span class="doc-diff-picker-search-icon" aria-hidden="true">${SEARCH_ICON}</span>
             <input type="search" class="doc-diff-picker-search" placeholder="버전, 날짜, 작성자, 메시지 검색..." />
           </div>
           <div class="doc-diff-picker-list"></div>
@@ -574,22 +616,21 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
         <div class="doc-diff-bar-left">
           <div class="doc-diff-version-pair">
             ${pickerMarkup("base")}
-            <span class="doc-diff-arrow" aria-hidden="true">→</span>
+            <span class="doc-diff-arrow" aria-hidden="true">${ARROW_RIGHT_ICON}</span>
             ${pickerMarkup("target")}
           </div>
           <div class="doc-diff-nav">
-            <strong class="doc-diff-stat">0건 변경</strong>
             <span class="doc-diff-counter">0 / 0</span>
-            <button type="button" class="doc-diff-nav-btn" data-nav="prev" title="이전 변경" aria-label="이전 변경">↑</button>
-            <button type="button" class="doc-diff-nav-btn" data-nav="next" title="다음 변경" aria-label="다음 변경">↓</button>
+            <button type="button" class="doc-diff-nav-btn" data-nav="prev" title="이전 변경" aria-label="이전 변경">${CHEVRON_UP_ICON}</button>
+            <button type="button" class="doc-diff-nav-btn" data-nav="next" title="다음 변경" aria-label="다음 변경">${CHEVRON_DOWN_NAV_ICON}</button>
           </div>
         </div>
         <div class="doc-diff-bar-right">
           <div class="doc-diff-segmented" role="group" aria-label="보기 방식">
-            <button type="button" data-mode="unified" class="is-active">통합</button>
+            <button type="button" data-mode="unified" class="is-active">본문</button>
             <button type="button" data-mode="split">좌우</button>
           </div>
-          <button type="button" class="doc-diff-close" title="변경 비교 닫기 (Esc)" aria-label="변경 비교 닫기">✕</button>
+          <button type="button" class="doc-diff-close" title="변경 비교 닫기 (Esc)" aria-label="변경 비교 닫기">${CLOSE_ICON}</button>
         </div>
       </div>`;
 
@@ -645,18 +686,18 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
       <div class="doc-diff-pop-head">
         <div class="doc-diff-pop-title"><span class="doc-diff-pop-index"></span></div>
         <div class="doc-diff-pop-actions">
-          <button type="button" class="doc-diff-nav-btn" data-pop-nav="prev" title="이전 변경" aria-label="이전 변경">↑</button>
-          <button type="button" class="doc-diff-nav-btn" data-pop-nav="next" title="다음 변경" aria-label="다음 변경">↓</button>
-          <button type="button" class="doc-diff-nav-btn" data-pop-close title="닫기 (Esc)" aria-label="닫기">✕</button>
+          <button type="button" class="doc-diff-nav-btn" data-pop-nav="prev" title="이전 변경" aria-label="이전 변경">${CHEVRON_UP_ICON}</button>
+          <button type="button" class="doc-diff-nav-btn" data-pop-nav="next" title="다음 변경" aria-label="다음 변경">${CHEVRON_DOWN_NAV_ICON}</button>
+          <button type="button" class="doc-diff-nav-btn" data-pop-close title="닫기 (Esc)" aria-label="닫기">${CLOSE_ICON}</button>
         </div>
       </div>
       <div class="doc-diff-pop-body">
         <div class="doc-diff-box is-prev">
-          <div class="doc-diff-box-label"><span class="doc-diff-pop-prev-label"></span><span>변경 전</span></div>
+          <div class="doc-diff-box-label"><span class="doc-diff-pop-prev-label"></span></div>
           <div class="doc-diff-box-text doc-diff-pop-prev-text"></div>
         </div>
         <div class="doc-diff-box is-curr">
-          <div class="doc-diff-box-label"><span class="doc-diff-pop-curr-label"></span><span>변경 후</span></div>
+          <div class="doc-diff-box-label"><span class="doc-diff-pop-curr-label"></span></div>
           <div class="doc-diff-box-text doc-diff-pop-curr-text"></div>
         </div>
       </div>`;
@@ -681,7 +722,7 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
     }, { signal });
 
     window.addEventListener("scroll", () => {
-      if (activeTarget && popover?.classList.contains("is-visible")) {
+      if (!isAutoScrolling && activeTarget && popover?.classList.contains("is-visible")) {
         if (!positionPopover(activeTarget)) closePopover();
       }
     }, { passive: true, signal });
@@ -757,7 +798,6 @@ export function mountDocDiff(doc, articleEl, actionsHostEl, options = {}) {
 
     changes = [...diffRoot.querySelectorAll(".doc-diff-unified [data-diff-change]")];
     currentIdx = 0;
-    diffBar.querySelector(".doc-diff-stat").textContent = `${changeCount}건 변경`;
     diffBar.querySelector(".doc-diff-counter").textContent = changes.length ? `1 / ${changes.length}` : "0 / 0";
 
     changes.forEach((el, idx) => {
